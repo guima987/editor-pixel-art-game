@@ -151,6 +151,8 @@ export async function fontePasta(dir) {
 //   { "nome": "Meu jogo",
 //     "jogo": "dist/jogo.html"   (arquivo de página única no projeto) ou "https://…" (jogo publicado com a ponte),
 //     "artes": ["assets/"],      (pastas com as artes; vazio = o projeto todo)
+//     "pacote": ["pacote/"],     (pastas do pacote de artes inteiro, usado ou não no jogo)
+//     "categorias": { "Inimigos": ["enemies"] },  (abas da lista de artes, por palavra no caminho)
 //     "interface": "editor/interface.json",
 //     "paineis": ["assets/ui/"], (pastas com painéis para a interface; vazio = as artes)
 //     "dados": ["data/"],        (pastas com os .json de nomes, textos e números; vazio = o projeto todo)
@@ -180,9 +182,28 @@ export async function abrirProjeto(fonte) {
     interface: cfg.interface || 'editor/interface.json',
     dados: lista(cfg.dados, ['']),
     mapas: lista(cfg.mapas, ['mapas/']),
+    pacote: lista(cfg.pacote, []),
+    categorias: cfg.categorias && typeof cfg.categorias === 'object' ? cfg.categorias : null,
   };
   projeto.paineis ||= projeto.artes;
-  projeto.imagens = () => projeto.arquivos.filter((a) => /\.png$/i.test(a.caminho) && projeto.artes.some((p) => a.caminho.startsWith(p)));
+  // Artes do jogo (pastas `artes`) e do pacote de artes (pastas `pacote`: o pacote inteiro, usado ou não no jogo).
+  const png = (a) => /\.png$/i.test(a.caminho);
+  projeto.doPacote = (c) => projeto.pacote.some((p) => c.startsWith(p));
+  projeto.imagensDoJogo = () => projeto.arquivos.filter((a) => png(a) && !projeto.doPacote(a.caminho) && projeto.artes.some((p) => a.caminho.startsWith(p)));
+  projeto.imagensDoPacote = () => projeto.arquivos.filter((a) => png(a) && projeto.doPacote(a.caminho));
+  projeto.imagens = () => projeto.arquivos.filter((a) => png(a) && (projeto.doPacote(a.caminho) || projeto.artes.some((p) => a.caminho.startsWith(p))));
+  // Categoria de uma arte: a primeira de `categorias` ({ "Inimigos": ["enemies", "goblin"] }) com uma palavra no caminho;
+  // sem `categorias`, a primeira pasta.
+  projeto.categoriaDe = (c) => {
+    const lc = c.toLowerCase();
+    if (projeto.categorias) {
+      for (const [nome, palavras] of Object.entries(projeto.categorias)) if ([].concat(palavras).some((w) => lc.includes(String(w).toLowerCase()))) return nome;
+      return 'Outras';
+    }
+    const raiz = [...projeto.pacote, ...projeto.artes].filter((p) => c.startsWith(p)).sort((a, b) => b.length - a.length)[0] || '';
+    const resto = c.slice(raiz.length).split('/');
+    return resto.length > 1 ? resto[0] : 'Outras';
+  };
   projeto.recarregar = async () => { projeto.arquivos = await fonte.listar(); };
   return projeto;
 }

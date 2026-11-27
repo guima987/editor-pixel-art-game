@@ -241,6 +241,7 @@ function montarDocs() {
   const mais = document.createElement('button'); mais.className = 'doc nova'; mais.textContent = '+'; mais.title = 'Criar uma pixel art nova';
   mais.onclick = () => abrirModalNova(); el.append(mais);
   $('semDoc').hidden = !!px.docs.length;
+  if (!px.docs.length && projeto && !galeriaVista) abrirGaleria();
   const d = docAtivo();
   mostrarNota();
   if (d) { $('pxLarg').value = d.w; $('pxAlt').value = d.h; $('pxInfoSalvo').textContent = d.origem ? `${d.origem}${d.sujo ? ' · não salva' : d.salvo ? ' · salva ' + d.salvo : ''}` : 'Arte nova: ainda não salva.'; }
@@ -571,6 +572,7 @@ $('alfaCor').oninput = (e) => { const c = [...px.cor[px.corEditada]]; c[3] = +e.
 
 // --- abrir, criar e salvar (pelo projeto)
 async function abrirArte(caminho) {
+  fecharGaleria();
   const ja = px.docs.find((d) => d.origem === caminho);
   if (ja) { px.ativo = ja.id; montarDocs(); return; }
   let im;
@@ -701,7 +703,7 @@ async function salvarArte(comoNova = false, d = docAtivo()) {
     miniaturas.set(caminho, Promise.resolve(d.cv));
     document.querySelectorAll('#listaArtes .asset').forEach((el) => {
       if (el.dataset.caminho !== caminho) return;
-      const c = el.querySelector('canvas'), gc = c.getContext('2d'); gc.clearRect(0, 0, c.width, c.height); gc.drawImage(miniatura(d.cv, 0, 0, d.w, d.h), 0, 0);
+      const c = el.querySelector('canvas'), gc = c.getContext('2d'); gc.clearRect(0, 0, c.width, c.height); gc.drawImage(miniatura(d.cv, 0, 0, d.w, d.h, c.width), 0, 0);
     });
     window.dispatchEvent(new CustomEvent('arte-salva', { detail: { caminho, url } }));
     d.origem = caminho; d.nome = caminho.split('/').pop(); d.sujo = false; d.novo = false; d.salvo = new Date().toLocaleTimeString('pt-BR');
@@ -721,44 +723,103 @@ $('pxNova').onclick = () => abrirModalNova();
 // --- lista de artes do projeto: pastas e miniaturas (carregadas quando aparecem)
 let pasta = '';
 const miniaturas = new Map();
+// Pedaço da imagem que vai na miniatura: numa folha de sprites, o primeiro desenho (separado dos outros por
+// linhas e colunas vazias); numa imagem comum, ela toda.
+const recortes = new WeakMap();
+function primeiroDesenho(im) {
+  if (recortes.has(im)) return recortes.get(im);
+  let r = [0, 0, im.width, im.height];
+  if (im.width * im.height <= 4e6 && (im.width > 48 || im.height > 48)) {
+    const [c, g] = canvasDe(im.width, im.height); g.drawImage(im, 0, 0);
+    const px = g.getImageData(0, 0, im.width, im.height).data, W = im.width, H = im.height;
+    const cheio = (x, y) => px[(y * W + x) * 4 + 3] > 8;
+    const faixa = (n, ocupado) => { let a = 0; while (a < n && !ocupado(a)) a++; let b = a; while (b < n && ocupado(b)) b++; return [a, b]; };
+    const [y0, y1] = faixa(H, (y) => { for (let x = 0; x < W; x++) if (cheio(x, y)) return true; return false; });
+    const [x0, x1] = faixa(W, (x) => { for (let y = y0; y < y1; y++) if (cheio(x, y)) return true; return false; });
+    const [y2, y3] = faixa(y1 - y0, (k) => { for (let x = x0; x < x1; x++) if (cheio(x, y0 + k)) return true; return false; });
+    if (x1 - x0 >= 6 && y3 - y2 >= 6 && (x1 - x0 < W || y3 - y2 < H)) r = [x0, y0 + y2, x1 - x0, y3 - y2];
+  }
+  recortes.set(im, r); return r;
+}
 const vigia = new IntersectionObserver((itens) => {
   for (const it of itens) {
     if (!it.isIntersecting) continue;
     vigia.unobserve(it.target);
     const caminho = it.target.dataset.caminho, g = it.target.querySelector('canvas').getContext('2d');
     if (!miniaturas.has(caminho)) miniaturas.set(caminho, imagemDoProjeto(projeto, caminho));
-    miniaturas.get(caminho).then((im) => g.drawImage(miniatura(im, 0, 0, im.width, im.height), 0, 0)).catch(() => {});
+    miniaturas.get(caminho).then((im) => { const [sx, sy, w, h] = primeiroDesenho(im); g.drawImage(miniatura(im, sx, sy, w, h, g.canvas.width), 0, 0); it.target.title += `\n${im.width}×${im.height} px`; }).catch(() => {});
   }
 });
+let origemArtes = 'jogo', categoriaArtes = '', galeriaVista = false;
+// Galeria de artes: ocupa o meio da tela; abre sozinha quando não há arte aberta.
+function abrirGaleria() { galeriaVista = true; $('galeriaArtes').hidden = false; montarListaArtes(); $('buscaArtes').focus(); }
+function fecharGaleria() { $('galeriaArtes').hidden = true; }
+$('pxGaleria').onclick = () => abrirGaleria();
+$('galFechar').onclick = () => fecharGaleria();
+$('galNova').onclick = () => { fecharGaleria(); abrirModalNova(); };
+$('galeriaArtes').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); fecharGaleria(); } });
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o' && !$('vistaPixel').hidden) { e.preventDefault(); abrirGaleria(); }
+});
+try { origemArtes = localStorage.getItem('editorpx:origemArtes') || 'jogo'; } catch {}
 function montarListaArtes() {
   const lista = $('listaArtes'), busca = $('buscaArtes').value.trim().toLowerCase();
   lista.innerHTML = '';
-  if (!projeto) { lista.innerHTML = '<p class="dica">Abra um projeto na aba Projeto.</p>'; $('trilhaArtes').textContent = ''; return; }
-  const imgs = projeto.imagens();
+  if (!projeto) { lista.innerHTML = '<p class="dica">Abra um projeto na aba Projeto.</p>'; $('trilhaArtes').textContent = ''; $('artesCats').innerHTML = ''; return; }
+  const temPacote = projeto.pacote.length > 0;
+  $('artesOrigem').hidden = !temPacote;
+  if (!temPacote) origemArtes = 'jogo';
+  document.querySelectorAll('#artesOrigem button').forEach((b) => b.classList.toggle('ativo', b.dataset.o === origemArtes));
+  const imgs = origemArtes === 'pacote' ? projeto.imagensDoPacote() : origemArtes === 'todas' ? projeto.imagens() : projeto.imagensDoJogo();
+  // Abas de categoria (com quantas artes cada uma tem).
+  const conta = new Map();
+  for (const a of imgs) { const c = projeto.categoriaDe(a.caminho); conta.set(c, (conta.get(c) || 0) + 1); }
+  if (categoriaArtes && !conta.has(categoriaArtes)) categoriaArtes = '';
+  const cats = $('artesCats'); cats.innerHTML = '';
+  const nomesCat = [...conta.keys()].sort((a, b) => (a === 'Outras') - (b === 'Outras') || a.localeCompare(b, 'pt'));
+  for (const c of ['', ...nomesCat]) {
+    const b = document.createElement('button'); b.className = c === categoriaArtes ? 'ativo' : '';
+    b.innerHTML = `${escHtml(c || 'Pastas')}<small>${c ? conta.get(c) : ''}</small>`;
+    b.title = c ? `Mostrar só as artes de “${c}” (todas juntas, sem pastas)` : 'Navegar pelas pastas';
+    b.onclick = () => { categoriaArtes = c; pasta = ''; montarListaArtes(); };
+    cats.append(b);
+  }
   let mostrar, pastas = [];
-  if (busca) mostrar = imgs.filter((a) => a.caminho.toLowerCase().includes(busca));
+  if (busca) mostrar = imgs.filter((a) => a.caminho.toLowerCase().includes(busca) && (!categoriaArtes || projeto.categoriaDe(a.caminho) === categoriaArtes));
+  else if (categoriaArtes) mostrar = imgs.filter((a) => projeto.categoriaDe(a.caminho) === categoriaArtes);
   else {
     mostrar = imgs.filter((a) => a.caminho.startsWith(pasta) && !a.caminho.slice(pasta.length).includes('/'));
     pastas = [...new Set(imgs.filter((a) => a.caminho.startsWith(pasta) && a.caminho.slice(pasta.length).includes('/')).map((a) => a.caminho.slice(pasta.length).split('/')[0]))].sort();
   }
   const trilha = $('trilhaArtes'); trilha.innerHTML = '';
   const ir = (p) => { pasta = p; montarListaArtes(); };
-  const raiz = document.createElement('button'); raiz.textContent = projeto.nome; raiz.onclick = () => ir(''); trilha.append(raiz);
-  let acum = '';
-  for (const parte of pasta.split('/').filter(Boolean)) { acum += parte + '/'; const b = document.createElement('button'); b.textContent = parte; const alvo = acum; b.onclick = () => ir(alvo); trilha.append(' / ', b); }
+  if (!categoriaArtes && !busca) {
+    const raiz = document.createElement('button'); raiz.textContent = projeto.nome; raiz.title = 'Voltar para o começo'; raiz.onclick = () => ir(''); trilha.append(raiz);
+    let acum = '';
+    for (const parte of pasta.split('/').filter(Boolean)) { acum += parte + '/'; const b = document.createElement('button'); b.textContent = parte; b.title = 'Voltar para esta pasta'; const alvo = acum; b.onclick = () => ir(alvo); trilha.append(' / ', b); }
+  }
   const pl = document.createElement('div'); pl.className = 'pastas';
-  for (const p of pastas) { const b = document.createElement('button'); b.textContent = '📁 ' + p; b.onclick = () => ir(pasta + p + '/'); pl.append(b); }
+  for (const p of pastas) { const b = document.createElement('button'); b.textContent = '📁 ' + p; b.title = 'Abrir a pasta ' + p; b.onclick = () => ir(pasta + p + '/'); pl.append(b); }
   lista.append(pl);
   const grade = document.createElement('div'); grade.className = 'grade-assets'; lista.append(grade);
-  for (const a of mostrar.slice(0, 400)) {
-    const d = document.createElement('div'); d.className = 'asset'; d.dataset.caminho = a.caminho; d.title = a.caminho;
-    const [c] = canvasDe(48, 48); d.append(c);
+  const lado = +$('artesZoom').value || 64;
+  for (const a of mostrar.slice(0, 1500)) {
+    const d = document.createElement('div'); d.className = 'asset'; d.dataset.caminho = a.caminho;
+    d.title = `${a.caminho}${projeto.doPacote(a.caminho) ? '\n(do pacote de artes)' : ''}\nClique para abrir e editar`;
+    const [c] = canvasDe(lado, lado); d.append(c);
     const s = document.createElement('span'); s.textContent = a.caminho.split('/').pop().replace(/\.png$/i, ''); d.append(s);
     d.onclick = () => abrirArte(a.caminho);
     grade.append(d); vigia.observe(d);
   }
+  if (mostrar.length > 1500) grade.insertAdjacentHTML('beforeend', `<p class="dica">E mais ${mostrar.length - 1500}… use a busca ou uma categoria.</p>`);
   if (!mostrar.length && !pastas.length) grade.innerHTML = '<p class="dica">Nenhuma imagem PNG aqui.</p>';
 }
+document.querySelectorAll('#artesOrigem button').forEach((b) => b.onclick = () => {
+  origemArtes = b.dataset.o; categoriaArtes = ''; pasta = '';
+  try { localStorage.setItem('editorpx:origemArtes', origemArtes); } catch {}
+  montarListaArtes();
+});
+$('artesZoom').oninput = () => { $('listaArtes').style.setProperty('--mini', $('artesZoom').value + 'px'); montarListaArtes(); };
 $('buscaArtes').oninput = () => montarListaArtes();
 
 // --- teclado
@@ -792,7 +853,7 @@ export function iniciarPixel() {
   montarFerramentasPixel(); montarOpcoesPixel(); definirCor(0, px.cor[0]); montarListaArtes();
   requestAnimationFrame(quadroPixel);
 }
-export function definirProjetoPixel(p) { projeto = p; window.dispatchEvent(new CustomEvent('projeto-pixel', { detail: p })); pasta = ''; miniaturas.clear(); montarListaArtes(); lerNotas().then(mostrarNota); }
+export function definirProjetoPixel(p) { projeto = p; window.dispatchEvent(new CustomEvent('projeto-pixel', { detail: p })); pasta = ''; miniaturas.clear(); montarListaArtes(); lerNotas().then(mostrarNota); if (!px.docs.length) abrirGaleria(); }
 export const artesNaoSalvas = () => px.docs.some((d) => d.sujo);
 export { montarCamadasPx };
 

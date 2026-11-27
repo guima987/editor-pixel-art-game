@@ -69,10 +69,19 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .centro { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0e0f13; }
 .centro canvas.trabalho { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
 .rodape-centro { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 8px; align-items: center; background: #15171cdd; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 8px; font: 11px var(--mono); color: var(--fraco); pointer-events: none; }
-.grade-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+.grade-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--mini, 64px) + 14px), 1fr)); gap: 4px; }
+.galeria { position: absolute; inset: 40px 0 0; background: var(--bg); z-index: 3; overflow: auto; padding: 10px 16px 24px; display: flex; flex-direction: column; gap: 6px; }
+.galeria[hidden] { display: none; }
+.gal-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; position: sticky; top: -10px; background: var(--bg); padding: 6px 0; z-index: 1; }
+.gal-cab b { font-size: 16px; }
+.abas-artes, .cats-artes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.abas-artes button { flex: 0 0 auto; padding: 6px 16px; }
+.abas-artes button.ativo, .cats-artes button.ativo { background: var(--acento); color: #1b1300; border-color: var(--acento); }
+.cats-artes button { font-size: 11px; padding: 2px 7px; }
+.cats-artes button small { opacity: .7; margin-left: 3px; }
 .grade-assets .asset { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; background: var(--bg); border: 1px solid var(--borda); border-radius: 5px; cursor: pointer; min-width: 0; }
 .grade-assets .asset:hover { border-color: var(--acento); }
-.grade-assets .asset canvas { width: 48px; height: 48px; image-rendering: pixelated; }
+.grade-assets .asset canvas { width: var(--mini, 64px); height: var(--mini, 64px); image-rendering: pixelated; }
 .grade-assets .asset span { font-size: 10px; color: var(--fraco); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pastas { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
 .pastas button { text-align: left; font-size: 12px; padding: 4px 6px; background: transparent; border-color: transparent; }
@@ -334,6 +343,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="campo"><label for="cfgPaineis">Painéis</label><input type="text" id="cfgPaineis" placeholder="assets/ui/ (vírgula separa)"></div>
         <div class="campo"><label for="cfgInterface">Interface</label><input type="text" id="cfgInterface" placeholder="editor/interface.json"></div>
         <div class="campo"><label for="cfgDados">Dados</label><input type="text" id="cfgDados" placeholder="data/ (vírgula separa)"></div>
+        <div class="campo"><label for="cfgPacote">Pacote de artes</label><input type="text" id="cfgPacote" placeholder="pacote/ (vírgula separa)" title="Pastas com o pacote de artes inteiro (mesmo as que o jogo não usa). Aparecem em Pixel art → Pacote inteiro."></div>
         <div class="linha"><button class="primario" id="cfgSalvar">Salvar editor.json</button><button id="cfgRecarregar">Recarregar arquivos</button></div>
         <span class="dica"><b>Jogo</b>: um HTML do projeto (roda dentro do editor) ou o endereço do jogo publicado, que precisa ter a <code>ponte.js</code>. <b>Painéis</b>: pastas com imagens para usar de moldura na interface.</span>
       </div>
@@ -382,9 +392,24 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <div class="docs" id="docs"></div>
       <canvas class="trabalho" id="cvPixel" aria-label="Área de pintura"></canvas>
       <div class="rodape-centro" id="rodapePixel"></div>
-      <div class="vazio" id="semDoc" style="position:absolute;inset:40px 0 0">Escolha uma arte na lista à direita, ou crie uma nova.</div>
+      <div class="vazio" id="semDoc" style="position:absolute;inset:40px 0 0">Nenhuma arte aberta. Clique em “🖼 Escolher arte”.</div>
+      <div class="galeria" id="galeriaArtes" hidden role="dialog" aria-label="Galeria de artes">
+        <div class="gal-cab"><b>Artes</b><span class="dica">Escolha de onde (do jogo ou o pacote inteiro), a categoria, e clique na arte para abrir e editar.</span><span style="flex:1"></span>
+          <button id="galNova" title="Criar uma pixel art nova, em branco">+ Arte nova</button><button id="galFechar" title="Fechar a galeria e voltar para a arte aberta (Esc)">✕ Fechar</button></div>
+        <div class="abas-artes" id="artesOrigem" role="tablist" aria-label="Quais artes mostrar">
+          <button data-o="jogo" class="ativo" title="Artes do jogo: só as imagens que o jogo usa hoje (pastas “artes” do editor.json)">Do jogo</button>
+          <button data-o="pacote" title="Pacote inteiro: todas as artes do pacote, mesmo as que o jogo ainda não usa">Pacote inteiro</button>
+          <button data-o="todas" title="Todas: as artes do jogo e do pacote juntas">Todas</button>
+        </div>
+        <div class="cats-artes" id="artesCats" role="tablist" aria-label="Categoria"></div>
+        <input type="text" id="buscaArtes" placeholder="Buscar arte pelo nome…" aria-label="Buscar arte" title="Digite parte do nome do arquivo para achar a arte">
+        <label class="dica" title="Tamanho dos desenhos na lista"><input type="range" id="artesZoom" min="48" max="128" step="16" value="64"> tamanho</label>
+        <div class="trilha" id="trilhaArtes"></div>
+        <div id="listaArtes"></div>
+      </div>
     </div>
     <aside class="dir">
+      <button id="pxGaleria" class="primario" title="Abre a galeria com todas as artes (do jogo e do pacote), com desenho, nome e categorias (Ctrl+O)">🖼 Escolher arte <kbd>Ctrl+O</kbd></button>
       <div class="grupo">
         <h3>Visualização</h3>
         <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
@@ -416,12 +441,6 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><button id="pxCamNova" title="Nova camada (Ctrl+Shift+N)">+ Nova</button><button id="pxCamDup">Duplicar</button><button id="pxCamSobe" title="Subir">▲</button><button id="pxCamDesce" title="Descer">▼</button></div>
         <div class="linha"><button id="pxCamJuntar" title="Juntar com a de baixo (Ctrl+E)">Juntar ↓</button><button id="pxCamAchatar">Achatar</button><button id="pxCamApagar" class="perigo">Apagar</button></div>
         <span class="dica">Duplo clique renomeia. O jogo recebe o resultado de todas; as camadas ficam guardadas para editar depois.</span>
-      </div>
-      <div class="grupo">
-        <h3>Artes do projeto</h3>
-        <input type="text" id="buscaArtes" placeholder="Buscar arte…" aria-label="Buscar arte">
-        <div class="trilha" id="trilhaArtes"></div>
-        <div id="listaArtes"></div>
       </div>
     </aside>
   </section>

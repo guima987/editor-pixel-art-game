@@ -38,7 +38,7 @@ let pub = null; // { base: sha antes, t: timeout, tent }
 function marcarPub(txt, cls) { const b = $('pubEstado'); b.textContent = txt; b.className = 'pub ' + (cls || ''); b.hidden = false; }
 async function aoGravar(caminho) {
   const cfg = projeto?.cfg.publicacao, f = projeto?.fonte;
-  if (!cfg?.arquivo || f?.tipo !== 'github' || !f.ultimoCommit || caminho === cfg.arquivo || (cfg.ignorar || []).includes(caminho)) { marcarPub(`Salvo ✓ ${hora()}`, 'ok'); return; }
+  if (!cfg?.arquivo || f?.tipo !== 'github' || !f.ultimoCommit || caminho === cfg.arquivo || (cfg.ignorar || []).some((p) => (p.endsWith('/') ? caminho.startsWith(p) : caminho === p))) { marcarPub(`Salvo ✓ ${hora()}`, 'ok'); return; }
   if (!pub) { pub = { base: null, tent: 0 }; try { pub.base = (await f.ultimoCommit(cfg.arquivo))?.sha || ''; } catch { pub.base = ''; } }
   pub.tent = 0; clearTimeout(pub.t);
   marcarPub('Salvo · indo para o jogo…', 'indo');
@@ -124,10 +124,10 @@ function mostrarConfig() {
   const c = projeto.cfg;
   $('cfgNome').value = c.nome || ''; $('cfgJogo').value = c.jogo || '';
   $('cfgArtes').value = juntar([].concat(c.artes || [])); $('cfgPaineis').value = juntar([].concat(c.paineis || []));
-  $('cfgInterface').value = c.interface || ''; $('cfgDados').value = juntar([].concat(c.dados || []));
+  $('cfgInterface').value = c.interface || ''; $('cfgDados').value = juntar([].concat(c.dados || [])); $('cfgPacote').value = juntar([].concat(c.pacote || []));
   const linhas = [
     ['Origem', projeto.fonte.nome], ['Gravar', projeto.fonte.podeGravar ? 'sim' : 'não (sem token)'],
-    ['Arquivos', projeto.arquivos.length], ['Artes PNG', projeto.imagens().length],
+    ['Arquivos', projeto.arquivos.length], ['Artes do jogo', projeto.imagensDoJogo().length], ['Artes do pacote', projeto.imagensDoPacote().length],
     ['editor.json', projeto.arquivos.some((a) => a.caminho === 'editor.json') ? 'sim' : 'ainda não (usando o padrão)'],
   ];
   $('infoProjeto').innerHTML = linhas.map(([a, b]) => `<dt>${escHtml(a)}</dt><dd>${escHtml(b)}</dd>`).join('');
@@ -140,7 +140,7 @@ $('cfgSalvar').onclick = async () => {
   const pôr = (k, v) => { if (v === '' || (Array.isArray(v) && !v.length)) delete c[k]; else c[k] = v; };
   pôr('nome', $('cfgNome').value.trim()); pôr('jogo', $('cfgJogo').value.trim());
   pôr('artes', separar($('cfgArtes').value)); pôr('paineis', separar($('cfgPaineis').value));
-  pôr('interface', $('cfgInterface').value.trim()); pôr('dados', separar($('cfgDados').value));
+  pôr('interface', $('cfgInterface').value.trim()); pôr('dados', separar($('cfgDados').value)); pôr('pacote', separar($('cfgPacote').value));
   try {
     await projeto.fonte.gravar('editor.json', JSON.stringify(c, null, 2) + '\n', 'Editor: configuração do projeto');
     toast('editor.json salvo.');
