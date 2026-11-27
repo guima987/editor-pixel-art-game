@@ -60,7 +60,9 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .info-projeto dd { margin: 0; word-break: break-all; }
 /* Pixel art */
 .ferramentas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.ferramentas button { padding: 6px 2px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
+.ferramentas button { padding: 5px 2px 4px; font-size: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; line-height: 1.1; }
+.ferramentas button .icone { display: block; }
+.ferramentas button .nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ferramentas button .tecla { font: 10px var(--mono); color: var(--fraco); }
 .ferramentas button.ativo .tecla { color: var(--acento-t); }
 .ferramentas button.dir::after { content: 'D'; position: absolute; top: 1px; right: 3px; font: 9px var(--mono); color: var(--sel); }
@@ -81,6 +83,8 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .docs .doc { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px 6px 0 0; background: var(--painel2); border: 1px solid var(--borda); border-bottom: 0; cursor: pointer; white-space: nowrap; font-size: 12px; }
 .docs .doc.ativo { background: var(--bg); color: var(--acento); }
 .docs .doc .x { border: 0; background: transparent; padding: 0 2px; color: var(--fraco); }
+.docs .nova { padding: 3px 10px; font-size: 15px; font-weight: 700; border-radius: 6px 6px 0 0; border-bottom: 0; color: var(--acento); }
+.modal textarea { width: 100%; resize: vertical; background: var(--bg); border: 1px solid var(--borda); border-radius: 5px; padding: 4px 6px; }
 .docs .doc .sujo { width: 6px; height: 6px; border-radius: 50%; background: var(--acento); }
 .cores { display: flex; align-items: center; gap: 10px; }
 .cores .par { position: relative; width: 54px; height: 54px; }
@@ -275,8 +279,9 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
         <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
       </div>
       <div class="grupo">
-        <div class="linha"><button class="primario" id="pxSalvar">Salvar</button><button id="pxSalvarComo">Salvar como…</button><button id="pxNova">Nova</button></div>
+        <div class="linha"><button class="primario" id="pxSalvar" title="Ctrl+S">Salvar</button><button id="pxSalvarComo" title="Ctrl+Shift+S">Salvar como…</button><button id="pxNova">Nova arte…</button></div>
         <span class="dica" id="pxInfoSalvo"></span>
+        <div class="grupo" id="pxNota" hidden></div>
       </div>
       <div class="grupo">
         <h3>Artes do projeto</h3>
@@ -421,6 +426,19 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
 </div>
 
 <div class="modal" id="modalEscala" hidden><div class="caixa" style="width:min(380px,100%)"><div class="cab"><b>Redimensionar arte</b></div><div class="grupo" style="padding:12px"><div class="linha"><label for="escLarg">Largura</label><input type="number" id="escLarg" min="1" max="2048" style="width:70px"><label for="escAlt">Altura</label><input type="number" id="escAlt" min="1" max="2048" style="width:70px"></div><label class="linha"><input type="checkbox" id="escProp" checked> Manter as proporções</label><span class="dica">Vizinho mais próximo: os pixels não borram.</span></div><div class="pe"><span style="flex:1"></span><button id="escCancelar">Cancelar</button><button class="primario" id="escOk">Redimensionar</button></div></div></div>
+<div class="modal" id="modalNova" hidden><div class="caixa" style="width:min(440px,100%)" role="dialog" aria-labelledby="novaTitulo"><div class="cab"><b id="novaTitulo">Nova pixel art</b></div>
+  <div class="grupo" style="padding:12px">
+    <div class="campo"><label for="novaNome">Nome</label><input type="text" id="novaNome" placeholder="ex.: espada_de_ferro" autocomplete="off"></div>
+    <div class="campo"><label for="novaPasta">Pasta</label><input type="text" id="novaPasta" list="novaPastas" placeholder="assets/…/" autocomplete="off"></div>
+    <datalist id="novaPastas"></datalist>
+    <div class="campo"><label>Tamanho</label><div class="linha"><input type="number" id="novaLarg" min="1" max="2048" value="32" style="width:70px" aria-label="Largura"> × <input type="number" id="novaAlt" min="1" max="2048" value="32" style="width:70px" aria-label="Altura"> px</div></div>
+    <div class="campo" style="align-items:start"><label for="novaObs">Observação</label><textarea id="novaObs" rows="4" placeholder="Para que serve no jogo? Ex.: ícone da espada de ferro na tela Exército."></textarea></div>
+    <span class="dica">A arte fica salva na pasta escolhida do jogo. A observação vai para editor/notas-artes.json e aparece sempre que a arte for aberta.</span>
+  </div>
+  <div class="pe"><span style="flex:1"></span><button id="novaCancelar">Cancelar</button><button class="primario" id="novaCriar">Criar</button></div></div></div>
+<div class="modal" id="modalFechar" hidden><div class="caixa" style="width:min(500px,100%)" role="alertdialog" aria-labelledby="fecharTitulo"><div class="cab"><b id="fecharTitulo">Arte não salva</b></div>
+  <div class="grupo" style="padding:12px"><p style="margin:0">A arte <b id="fecharNome"></b> tem mudanças que ainda não foram salvas. O que deseja fazer?</p></div>
+  <div class="pe"><button id="fecharVoltar">Continuar editando</button><span style="flex:1"></span><button id="fecharSem" class="perigo">Fechar sem salvar</button><button class="primario" id="fecharSalvar">Salvar e fechar</button></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="src/app.js"></script>
 </body>

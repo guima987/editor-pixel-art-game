@@ -4,8 +4,10 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
 (ou uma pasta do computador) e deixa mexer em tudo o que não é código:
 
 - **Pixel art**: abre qualquer PNG do jogo em abas. Lápis, pincel, borracha, linhas, formas, balde, trocar cor,
-  conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar o tamanho da tela e redimensionar sem borrar.
-  Salvar grava o PNG de volta no repositório (um commit).
+  conta-gotas (volta ao lápis depois de pegar a cor), seleções (retângulo, círculo e pixel a pixel, com + e −;
+  Ctrl+clique também seleciona pixels), mover, distorcer, espelhar, girar, mudar o tamanho da tela e redimensionar sem borrar.
+  Salvar grava o PNG de volta no repositório (um commit). A aba **+** cria uma arte nova numa pasta do jogo, com
+  uma observação do que ela é (fica em `editor/notas-artes.json`). Fechar uma aba não salva pergunta antes.
 - **Interface**: o jogo roda em duas telas de celular (em pé e deitado). Em **Editar interface** o jogo para e:
   - a **árvore de nós** (à esquerda) mostra quem é mãe e quem é filho; mover a mãe leva os filhos junto;
   - qualquer elemento pode ser arrastado, aumentado, escondido (👁), ter o texto, a cor e o tamanho da letra trocados;

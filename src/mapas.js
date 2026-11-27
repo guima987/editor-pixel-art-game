@@ -13,6 +13,7 @@
 //   "marcadores": [{ "tipo": "inimigo", "x", "y" }],
 //   "props": { "chave": "valor" } }
 import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe } from './util.js';
+import { icone } from './icones.js';
 
 let projeto = null, bib = { pecas: [], marcadores: [] };
 let mapa = null, caminho = '', salvoTxt = '';
@@ -420,7 +421,7 @@ function montarFerramentas() {
   const box = $('mpFerr'); box.innerHTML = '';
   for (const [id, nome, t] of FERR) {
     const b = document.createElement('button'); b.className = ui.ferr === id ? 'ativo' : '';
-    b.innerHTML = `${nome}<span class="tecla">${t}</span>`; b.onclick = () => trocarFerramenta(id);
+    b.innerHTML = `${icone(id === 'borracha' ? 'borracha' : id === 'mao' ? 'mao' : id)}<span class="nome">${nome}</span><span class="tecla">${t}</span>`; b.title = `${nome} (${t})`; b.onclick = () => trocarFerramenta(id);
     box.append(b);
   }
 }
