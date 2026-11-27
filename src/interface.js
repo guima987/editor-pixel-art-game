@@ -53,7 +53,7 @@ function montarTelas() {
     const fr = document.createElement('iframe');
     fr.title = `Jogo (${t.nome})`; fr.width = t.w; fr.height = t.h;
     // Sem allow-same-origin: o jogo não enxerga o token guardado pelo editor.
-    fr.setAttribute('sandbox', 'allow-scripts allow-pointer-lock allow-modals allow-popups allow-forms');
+    fr.setAttribute('sandbox', SANDBOX_JOGO);
     fr.setAttribute('allow', 'autoplay; fullscreen');
     cel.append(fr); box.append(cel); area.append(box);
     t.fr = fr; t.cel = cel; t.box = box; t.pronta = false;
@@ -91,9 +91,30 @@ for (const [id, v] of [['ifVerAmbas', 'ambas'], ['ifVerRetrato', 'retrato'], ['i
   $(id).onclick = () => { mostrar = v; for (const b of ['ifVerAmbas', 'ifVerRetrato', 'ifVerPaisagem']) $(b).classList.toggle('ativo', b === id); if (v !== 'ambas') trocarArvore(v); escalar(); };
 }
 window.addEventListener('resize', escalar);
-let alteradosNoJogo = 0;
 // Voltando à aba depois de salvar artes: recarrega o jogo para ele mostrar as novas.
-export const mostrarInterface = () => { if (projeto && alterados.size !== alteradosNoJogo) carregarJogo(); else escalar(); };
+export const mostrarInterface = () => escalar();
+// Arte salva no pixel art: o jogo das duas telas troca na hora, sem recarregar (a ponte troca as imagens).
+window.addEventListener('arte-salva', (e) => enviarTodas({ tipo: 'arquivo', caminho: e.detail.caminho, url: e.detail.url }));
+
+// --- telas do jogo (o jogo registra window.EDITOR_TELAS; a ponte manda a lista)
+let telasDoJogo = [], telaAtual = '';
+function montarListaTelas() {
+  const box = $('ifListaTelas');
+  if (!telasDoJogo.length) { box.innerHTML = '<p class="dica">Este jogo não registrou telas. Dá para mostrar qualquer elemento escondido pela árvore de nós (botão ◌). Um jogo registra as telas com <code>window.EDITOR_TELAS</code> (veja o README).</p>'; return; }
+  box.innerHTML = '';
+  for (const n of telasDoJogo) {
+    const b = document.createElement('button'); b.textContent = n; b.className = n === telaAtual ? 'ativo' : '';
+    b.onclick = () => abrirTelaJogo(n);
+    box.append(b);
+  }
+}
+function abrirTelaJogo(nome) {
+  telaAtual = nome; montarListaTelas();
+  if (!editando) editar(true);
+  atual = null; mostrarSel();
+  enviarTodas({ tipo: 'abrirTela', nome });
+  $('ifModo').textContent = `Abrindo “${nome}”…`;
+}
 
 async function textoDaPonte() {
   if (!ponteTexto) { const r = await fetch(new URL('../ponte/ponte.js', import.meta.url)); ponteTexto = (await r.text()).replace(/<\/script/gi, '<\\/script'); }
@@ -102,34 +123,49 @@ async function textoDaPonte() {
 // Num iframe sem origem própria, localStorage dá erro: troca por um que guarda na memória.
 const SUBSTITUTO_STORAGE = `(function(){try{localStorage.length}catch(e){function M(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}try{Object.defineProperty(window,'localStorage',{value:M(),configurable:true});Object.defineProperty(window,'sessionStorage',{value:M(),configurable:true})}catch(_){}}})();`;
 
+// O jogo para uma moldura: { src } (publicado) ou { srcdoc } (HTML do projeto com a ponte), ou { erro }.
+// Também usado pela prévia do pixel art.
+export const SANDBOX_JOGO = 'allow-scripts allow-pointer-lock allow-modals allow-popups allow-forms';
+export const dadosInterface = () => dados;
+let htmlCache = null; // { end, html } do último jogo lido (o arquivo do jogo é grande)
+export async function jogoParaMoldura(end = projeto && (projeto.jogo || '')) {
+  if (!projeto) return { erro: 'Abra um projeto.' };
+  end = (end || '').trim();
+  if (!end) return { erro: 'Diga qual é o jogo (campo “Jogo” na aba Projeto).' };
+  if (/^https?:\/\//i.test(end)) return { src: end, aviso: 'Jogo publicado: ele precisa ter a ponte.js (veja o README).' };
+  let html;
+  if (htmlCache && htmlCache.end === end) html = htmlCache.html;
+  else {
+    try { html = new TextDecoder().decode(await projeto.fonte.ler(end.replace(/^\/+/, ''))); } catch (e) { return { erro: 'Não deu para ler o jogo: ' + e.message }; }
+    htmlCache = { end, html };
+  }
+  const pasta = end.includes('/') ? end.slice(0, end.lastIndexOf('/') + 1) : '';
+  const f = projeto.fonte;
+  const base = f.tipo === 'github' ? `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/${pasta}` : '';
+  const aviso = f.tipo === 'github'
+    ? 'Rodando o HTML do repositório. Imagens e arquivos ao lado dele carregam; jogos com vários scripts em módulos rodam melhor pelo endereço publicado (GitHub Pages).'
+    : 'Rodando o HTML da pasta. Jogos de um arquivo só funcionam direto; para jogos com vários arquivos, use o endereço de um servidor.';
+  // Artes salvas nesta sessão vão junto (a ponte troca pela versão nova).
+  const novas = JSON.stringify(Object.fromEntries(alterados)).replace(/</g, '\\u003c');
+  const raiz = f.tipo === 'github' ? `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/` : '';
+  const cabeca = `${base ? `<base href="${escHtml(base)}">` : ''}<script>window.ARQUIVOS_EDITOR=${novas};window.RAIZ_EDITOR=${JSON.stringify(raiz)};${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + cabeca) : cabeca + html;
+  return { srcdoc: html, aviso };
+}
+
 async function carregarJogo() {
   const end = $('ifEndereco').value.trim();
   const aviso = $('ifAvisoJogo');
   if (!projeto) return;
   arvores.retrato = []; arvores.paisagem = []; montarArvore();
-  alteradosNoJogo = alterados.size;
+  telasDoJogo = []; montarListaTelas();
   if (!end) { $('ifTelas').innerHTML = '<p class="vazio">Diga qual é o jogo: um arquivo HTML do projeto ou o endereço do jogo publicado (campo “Jogo” à esquerda, ou na aba Projeto).</p>'; TELAS.forEach((t) => { t.fr = null; }); return; }
+  const j = await jogoParaMoldura(end);
+  if (j.erro) { aviso.textContent = j.erro; return; }
   montarTelas();
-  if (/^https?:\/\//i.test(end)) {
-    aviso.textContent = 'Jogo publicado: ele precisa ter a ponte.js (veja o README).';
-    for (const t of TELAS) t.fr.src = end;
-  } else {
-    let html;
-    try { html = new TextDecoder().decode(await projeto.fonte.ler(end.replace(/^\/+/, ''))); } catch (e) { aviso.textContent = 'Não deu para ler o jogo: ' + e.message; return; }
-    const pasta = end.includes('/') ? end.slice(0, end.lastIndexOf('/') + 1) : '';
-    let base = '';
-    const f = projeto.fonte;
-    if (f.tipo === 'github') base = `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/${pasta}`;
-    aviso.textContent = f.tipo === 'github'
-      ? 'Rodando o HTML do repositório. Imagens e arquivos ao lado dele carregam; jogos com vários scripts em módulos rodam melhor pelo endereço publicado (GitHub Pages).'
-      : 'Rodando o HTML da pasta. Jogos de um arquivo só funcionam direto; para jogos com vários arquivos, use o endereço de um servidor.';
-    // Artes salvas nesta sessão vão junto (o jogo pede pelo caminho no projeto; a ponte troca pela versão nova).
-    const novas = JSON.stringify(Object.fromEntries(alterados)).replace(/</g, '\\u003c');
-    const raiz = f.tipo === 'github' ? `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/` : '';
-    const cabeca = `${base ? `<base href="${escHtml(base)}">` : ''}<script>window.ARQUIVOS_EDITOR=${novas};window.RAIZ_EDITOR=${JSON.stringify(raiz)};${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
-    html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + cabeca) : cabeca + html;
-    for (const t of TELAS) t.fr.srcdoc = html;
-  }
+  aviso.textContent = j.aviso;
+  if (j.src) for (const t of TELAS) t.fr.src = j.src;
+  else for (const t of TELAS) t.fr.srcdoc = j.srcdoc;
   atual = null; mostrarSel();
 }
 
@@ -144,6 +180,9 @@ window.addEventListener('message', (e) => {
   if (!t) return;
   if (m.tipo === 'ola') { enviar(t, { tipo: 'config', tela: t.id, dados }); if (editando) enviar(t, { tipo: 'editar', ligado: true }); }
   else if (m.tipo === 'pronto') { t.pronta = true; atualizarModo(); }
+  else if (m.tipo === 'telas') { telasDoJogo = m.nomes || []; montarListaTelas(); }
+  else if (m.tipo === 'telaAberta') { atualizarModo(); if (t.id === arvTela) enviar(t, { tipo: 'arvore' }); }
+  else if (m.tipo === 'erroTela') toast(`A tela “${m.nome}” deu erro: ${m.msg}`);
   else if (m.tipo === 'arvore') { arvores[t.id] = m.nos || []; if (t.id === arvTela) montarArvore(); }
   else if (m.tipo === 'sel') {
     if (m.seletor) {
@@ -228,6 +267,11 @@ function montarArvore() {
       seta.onclick = () => { if (fechados.has(n.s)) fechados.delete(n.s); else fechados.add(n.s); montarArvore(); };
       const rot = document.createElement('span'); rot.className = 'rot'; rot.textContent = n.n; rot.title = n.s;
       rot.onclick = () => enviar(telaDe(arvTela), { tipo: 'escolher', seletor: n.s });
+      if (n.some) {
+        const rev = document.createElement('button'); rev.textContent = '◌'; rev.title = 'Está escondido no jogo agora: mostrar aqui para editar';
+        rev.onclick = () => enviar(telaDe(arvTela), { tipo: 'revelar', seletor: n.s });
+        linha.append(rev);
+      }
       const olho = document.createElement('button'); olho.className = 'olho' + (a && a.oculto ? ' fechado' : ''); olho.textContent = '👁'; olho.title = a && a.oculto ? 'Mostrar' : 'Esconder';
       olho.onclick = () => { const t = telaDe(arvTela); enviar(t, { tipo: 'escolher', seletor: n.s }); enviar(t, { tipo: 'mexer', props: { oculto: !(a && a.oculto) } }); };
       linha.append(seta, rot, olho); li.append(linha);
@@ -401,11 +445,11 @@ function trocarTudo(novo) {
 $('ifDescartar').onclick = () => trocarTudo(copia(salvos));
 $('ifTudo').onclick = () => { if (confirm('Voltar toda a interface ao original do jogo? (Dá para desfazer com Ctrl+Z.)')) trocarTudo(vazio()); };
 $('ifCarregar').onclick = () => carregarJogo();
-$('ifRecarregar').onclick = () => carregarJogo();
+$('ifRecarregar').onclick = () => { htmlCache = null; carregarJogo(); };
 $('ifEndereco').onkeydown = (e) => { if (e.key === 'Enter') carregarJogo(); };
 
 export async function definirProjetoInterface(p) {
-  projeto = p; salvos = vazio(); editando = false; atual = null; pilha.length = 0; refazer.length = 0; ultimo.forcar = true;
+  projeto = p; htmlCache = null; salvos = vazio(); editando = false; atual = null; pilha.length = 0; refazer.length = 0; ultimo.forcar = true;
   if (p.arquivos.some((a) => a.caminho === p.interface)) {
     try { salvos = Object.assign(vazio(), JSON.parse(new TextDecoder().decode(await p.fonte.ler(p.interface)))); } catch (e) { toast(`${p.interface} com erro: ${e.message}`); }
   }

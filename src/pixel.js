@@ -1,7 +1,8 @@
 // Editor de pixel art: abas com várias artes, lápis, pincel, borracha, linhas e formas, balde, trocar cor,
 // conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar tela e redimensionar, copiar e colar entre
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
-import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml } from './util.js';
+import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto } from './util.js';
+import { ligarPrevia, abrirPrevia } from './previa.js';
 import { icone } from './icones.js';
 
 let projeto = null;
@@ -26,7 +27,7 @@ function novoDoc(origem, nome, im, reg) {
   d.cv = c; d.g = g;
   return d;
 }
-function atualizarCv(d) { if (d.cv.width !== d.w || d.cv.height !== d.h) { d.cv.width = d.w; d.cv.height = d.h; } d.g.putImageData(new ImageData(new Uint8ClampedArray(d.dados), d.w, d.h), 0, 0); }
+function atualizarCv(d) { if (d.cv.width !== d.w || d.cv.height !== d.h) { d.cv.width = d.w; d.cv.height = d.h; } d.g.putImageData(new ImageData(new Uint8ClampedArray(d.dados), d.w, d.h), 0, 0); d.mudou = (d.mudou || 0) + 1; }
 function guardarPx(d) { d.desfazer.push({ w: d.w, h: d.h, dados: new Uint8ClampedArray(d.dados) }); if (d.desfazer.length > 200) d.desfazer.shift(); d.refazer = []; d.sujo = true; montarDocs(); }
 function voltarPx(d, de, para) {
   if (!de.length) return;
@@ -427,7 +428,7 @@ async function abrirArte(caminho) {
   const ja = px.docs.find((d) => d.origem === caminho);
   if (ja) { px.ativo = ja.id; montarDocs(); return; }
   let im;
-  try { im = await imagemDeBytes(await projeto.fonte.ler(caminho)); } catch (e) { toast('Não deu para abrir: ' + e.message); return; }
+  try { im = await imagemDoProjeto(projeto, caminho); } catch (e) { toast('Não deu para abrir: ' + e.message); return; }
   const d = novoDoc(caminho, caminho.split('/').pop(), im);
   px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel();
 }
@@ -520,7 +521,15 @@ async function salvarArte(comoNova = false, d = docAtivo()) {
     await projeto.fonte.gravar(caminho, new Uint8Array(await blob.arrayBuffer()), `Editor de pixel art: ${caminho}`);
     if (!projeto.arquivos.some((a) => a.caminho === caminho)) { projeto.arquivos.push({ caminho, tamanho: blob.size }); montarListaArtes(); }
     miniaturas.delete(caminho);
-    alterados.set(caminho, d.cv.toDataURL('image/png'));
+    const url = d.cv.toDataURL('image/png');
+    alterados.set(caminho, url);
+    // A miniatura da lista já mostra a arte nova, e as outras abas (interface, mapas, prévia) trocam na hora.
+    miniaturas.set(caminho, Promise.resolve(d.cv));
+    document.querySelectorAll('#listaArtes .asset').forEach((el) => {
+      if (el.dataset.caminho !== caminho) return;
+      const c = el.querySelector('canvas'), gc = c.getContext('2d'); gc.clearRect(0, 0, c.width, c.height); gc.drawImage(miniatura(d.cv, 0, 0, d.w, d.h), 0, 0);
+    });
+    window.dispatchEvent(new CustomEvent('arte-salva', { detail: { caminho, url } }));
     d.origem = caminho; d.nome = caminho.split('/').pop(); d.sujo = false; d.novo = false; d.salvo = new Date().toLocaleTimeString('pt-BR');
     if (d.notaPendente) { try { await gravarNota(caminho, d.notaPendente); } catch (e) { toast('A arte foi salva, mas a observação não: ' + e.message); } }
     d.notaPendente = undefined;
@@ -541,7 +550,7 @@ const vigia = new IntersectionObserver((itens) => {
     if (!it.isIntersecting) continue;
     vigia.unobserve(it.target);
     const caminho = it.target.dataset.caminho, g = it.target.querySelector('canvas').getContext('2d');
-    if (!miniaturas.has(caminho)) miniaturas.set(caminho, projeto.fonte.ler(caminho).then(imagemDeBytes));
+    if (!miniaturas.has(caminho)) miniaturas.set(caminho, imagemDoProjeto(projeto, caminho));
     miniaturas.get(caminho).then((im) => g.drawImage(miniatura(im, 0, 0, im.width, im.height), 0, 0)).catch(() => {});
   }
 });
@@ -600,9 +609,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 // --- início
+$('pxPrevia').onclick = () => abrirPrevia();
 export function iniciarPixel() {
+  ligarPrevia({ docs: () => px.docs, ativo: docAtivo });
   montarFerramentasPixel(); montarOpcoesPixel(); definirCor(0, px.cor[0]); montarListaArtes();
   requestAnimationFrame(quadroPixel);
 }
-export function definirProjetoPixel(p) { projeto = p; pasta = ''; miniaturas.clear(); montarListaArtes(); lerNotas().then(mostrarNota); }
+export function definirProjetoPixel(p) { projeto = p; window.dispatchEvent(new CustomEvent('projeto-pixel', { detail: p })); pasta = ''; miniaturas.clear(); montarListaArtes(); lerNotas().then(mostrarNota); }
 export const artesNaoSalvas = () => px.docs.some((d) => d.sujo);

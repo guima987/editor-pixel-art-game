@@ -26,20 +26,47 @@
   const ESTADOS = { hover: ':hover', ativo: ':active', desativado: ':disabled', foco: ':focus-visible' };
   let dados = window.INTERFACE_EDITOR || null, tela = null, editando = false, sel = null, arr = null, mira = null, ver = '';
 
-  // --- artes novas vindas do editor (ARQUIVOS_EDITOR: caminho no projeto -> data URL)
-  const novas = window.ARQUIVOS_EDITOR || {};
-  if (Object.keys(novas).length) {
-    const raiz = window.RAIZ_EDITOR || '';
-    const trocar = (v) => {
-      if (typeof v !== 'string' || v.startsWith('data:')) return v;
-      let c = v;
-      try { const u = new URL(v, document.baseURI).href; c = raiz && u.startsWith(raiz) ? decodeURIComponent(u.slice(raiz.length)) : v; } catch { /* fica */ }
-      return novas[c.replace(/^\.?\//, '')] || v;
-    };
-    const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-    if (d && d.set) Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { d.set.call(this, trocar(v)); } });
-    window.__trocarArquivoEditor = trocar;
+  // --- artes vindas do editor: ARQUIVOS_EDITOR (caminho no projeto -> data URL). O jogo pede a arte pelo caminho
+  // (img.src = 'assets/x.png') ou consulta ARQUIVOS_EDITOR[caminho] antes de usar a sua (como o Bastião). A ponte
+  // anota qual imagem mostra qual arte, para trocar ao vivo quando o editor manda uma versão nova.
+  const novas = Object.assign({}, window.ARQUIVOS_EDITOR || {});
+  const raiz = window.RAIZ_EDITOR || '';
+  let pedido = null; // último caminho consultado (vale só até o fim desta tarefa)
+  window.ARQUIVOS_EDITOR = new Proxy(novas, { get(o, k) { if (typeof k === 'string' && /\.(png|gif|webp|jpe?g)$/i.test(k)) { pedido = k; queueMicrotask(() => { pedido = null; }); } return o[k]; } });
+  const imagensDe = new Map(); // caminho -> Set<WeakRef<img>>
+  const caminhoDe = (v) => {
+    try {
+      const u = new URL(v, document.baseURI).href;
+      if (raiz && u.startsWith(raiz)) return decodeURIComponent(u.slice(raiz.length));
+      if (u.startsWith(location.origin + '/')) return decodeURIComponent(u.slice(location.origin.length + 1));
+    } catch { /* fica como veio */ }
+    return String(v).replace(/^\.?\//, '');
+  };
+  const descSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  if (descSrc && descSrc.set) {
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      configurable: true, enumerable: descSrc.enumerable, get: descSrc.get,
+      set(v) {
+        let c = null;
+        if (typeof v === 'string') c = /^(data|blob):/.test(v) ? pedido : caminhoDe(v);
+        if (c && typeof WeakRef === 'function') { if (!imagensDe.has(c)) imagensDe.set(c, new Set()); imagensDe.get(c).add(new WeakRef(this)); }
+        if (c && novas[c]) v = novas[c];
+        descSrc.set.call(this, v);
+      },
+    });
   }
+  function trocarArquivo(c, url) {
+    novas[c] = url;
+    for (const r of imagensDe.get(c) || []) { const im = r.deref(); if (im) descSrc.set.call(im, url); else imagensDe.get(c).delete(r); }
+  }
+
+  // --- telas do jogo: o jogo pode registrar window.EDITOR_TELAS = { 'Nome': () => abrir a tela }, e o editor
+  // mostra a lista para abrir qualquer tela sem precisar jogar até ela.
+  let telasJogo = window.EDITOR_TELAS || null;
+  Object.defineProperty(window, 'EDITOR_TELAS', {
+    configurable: true, get: () => telasJogo,
+    set: (v) => { telasJogo = v; enviar({ tipo: 'telas', nomes: Object.keys(v || {}) }); },
+  });
 
   // --- congelar: o que o jogo pedir de quadro espera até sair do modo editar
   const rafOriginal = window.requestAnimationFrame.bind(window);
@@ -234,10 +261,37 @@
   }
   window.addEventListener('keydown', (e) => { if (editando) { bloquear(e); enviar({ tipo: 'tecla', key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }); } }, true);
 
+  async function abrirTela(nome) {
+    const f = telasJogo && telasJogo[nome];
+    if (typeof f !== 'function') return;
+    const estava = editando;
+    if (estava) congelar(false); // a tela precisa de alguns quadros para se montar
+    escolher(null);
+    document.querySelectorAll('[data-ponte-revelado]').forEach((el) => { el.removeAttribute('data-ponte-revelado'); el.style.removeProperty('display'); });
+    try { await f(); } catch (err) { enviar({ tipo: 'erroTela', nome, msg: String(err && err.message || err) }); }
+    await new Promise((ok) => setTimeout(ok, 600));
+    if (estava) { congelar(true); mandarArvore(); }
+    enviar({ tipo: 'telaAberta', nome });
+  }
+  // Mostra um elemento escondido (só aqui, para editar).
+  function revelar(seletor) {
+    let el = null; try { el = document.querySelector(seletor); } catch { return; }
+    if (!el) return;
+    for (let x = el; x && x !== document.body; x = x.parentElement) {
+      if (x.hidden) x.hidden = false;
+      if (getComputedStyle(x).display === 'none') { x.style.setProperty('display', 'block', 'important'); x.setAttribute('data-ponte-revelado', ''); }
+    }
+    escolher(el); mandarArvore();
+  }
+
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (!m || m.ponte !== 'editor') return;
-    if (m.tipo === 'config') { tela = m.tela; dados = m.dados || {}; aplicar(); enviar({ tipo: 'pronto' }); }
+    if (m.tipo === 'config') { tela = m.tela; dados = m.dados || {}; aplicar(); enviar({ tipo: 'pronto' }); if (telasJogo) enviar({ tipo: 'telas', nomes: Object.keys(telasJogo) }); }
+    else if (m.tipo === 'telas') enviar({ tipo: 'telas', nomes: Object.keys(telasJogo || {}) });
+    else if (m.tipo === 'abrirTela') abrirTela(m.nome);
+    else if (m.tipo === 'revelar') revelar(m.seletor);
+    else if (m.tipo === 'arquivo') trocarArquivo(m.caminho, m.url);
     else if (m.tipo === 'dados') { dados = m.dados || {}; aplicar(); if (sel && document.contains(sel.el)) escolher(sel.el); }
     else if (m.tipo === 'editar') { congelar(!!m.ligado); if (!m.ligado) { escolher(null); if (mira) mira.removeAttribute('data-ponte-mira'); } else mandarArvore(); }
     else if (m.tipo === 'mexer') mexer(m.props || {});

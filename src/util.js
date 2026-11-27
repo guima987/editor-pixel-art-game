@@ -12,6 +12,11 @@ export function miniatura(im, sx, sy, w, h, lado = 48) {
 }
 // Arquivos gravados nesta sessão (caminho no projeto -> data URL), para o jogo de teste usar a versão nova.
 export const alterados = new Map();
+// Imagem de um arquivo do projeto: a versão salva nesta sessão, se houver (o GitHub demora a mostrar a nova).
+export function imagemDoProjeto(projeto, c) {
+  if (alterados.has(c)) return new Promise((ok, erro) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => erro(new Error('imagem inválida')); im.src = alterados.get(c); });
+  return projeto.fonte.ler(c).then((b) => imagemDeBytes(b));
+}
 let toastT = 0;
 export function toast(txt) { const el = $('toast'); el.textContent = txt; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3200); }
 export const estado = (txt) => { $('estado').textContent = txt; };

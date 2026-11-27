@@ -135,6 +135,25 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
 #vistaMapas .centro canvas.trabalho { top: 0; }
 #mpPropsMapa .campo { grid-template-columns: 58px 1fr; }
 #mpPropsMapa input[type=number] { width: 54px !important; }
+.if-lista-telas { display: flex; flex-direction: column; gap: 2px; max-height: 32vh; overflow-y: auto; }
+.if-lista-telas button { text-align: left; font-size: 12px; padding: 4px 8px; }
+/* Prévia ao vivo */
+.previa { position: fixed; z-index: 15; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 12px 40px #0009; resize: both; overflow: hidden; min-width: 260px; min-height: 200px; }
+.previa[hidden] { display: none !important; }
+.pv-cab { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--painel2); cursor: move; user-select: none; border-bottom: 1px solid var(--borda); }
+.pv-cab button { padding: 2px 8px; font-size: 12px; }
+.pv-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pv-corpo[hidden] { display: none !important; }
+.pv-barra { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--borda); }
+.pv-barra button, .pv-barra select, .pv-barra input { font-size: 12px; padding: 2px 6px; }
+#pvCv { flex: 1; min-height: 0; width: 100%; image-rendering: pixelated; background: #0e0f13; cursor: default; outline: none; touch-action: none; }
+.pv-dica { padding: 2px 8px 4px; }
+.pv-moldura { flex: 1; min-height: 0; background: #000; }
+.pv-moldura iframe { width: 100%; height: 100%; border: 0; display: block; }
+.pub { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--painel2); color: var(--fraco); }
+.pub.indo { color: var(--acento); }
+.pub.ok { color: #8fd18f; }
+.pub.erro { color: #ffb4ae; }
 .estados { display: flex; flex-wrap: wrap; gap: 3px; }
 .estados button { padding: 3px 6px; font-size: 11px; }
 .if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
@@ -149,6 +168,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
 .if-sel { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
 .if-sel code { color: var(--sel); word-break: break-all; }
 .if-props { display: flex; flex-direction: column; gap: 6px; }
+.if-props[hidden] { display: none; }
 .if-props .num { width: 62px; }
 .if-galeria { max-height: 320px; overflow-y: auto; background: var(--bg); border: 1px solid var(--borda); border-radius: 6px; padding: 6px; }
 .if-galeria h4 { margin: 6px 0 3px; font-size: 11px; color: var(--fraco); text-transform: uppercase; letter-spacing: .06em; }
@@ -197,6 +217,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
       <button id="abaDados">Dados</button>
     </nav>
     <span class="espaco"></span>
+    <span class="pub" id="pubEstado" hidden role="status"></span>
     <span id="estado">Nenhum projeto aberto</span>
   </header>
 
@@ -277,6 +298,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
       <div class="grupo">
         <h3>Visualização</h3>
         <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
+        <div class="linha"><button id="pxPrevia" title="Janela que mostra a arte ao vivo numa cena ou no jogo">▣ Prévia ao vivo</button></div>
       </div>
       <div class="grupo">
         <div class="linha"><button class="primario" id="pxSalvar" title="Ctrl+S">Salvar</button><button id="pxSalvarComo" title="Ctrl+Shift+S">Salvar como…</button><button id="pxNova">Nova arte…</button></div>
@@ -302,6 +324,11 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
         <div class="linha"><button id="ifDesfazer" title="Desfazer (Ctrl+Z)" disabled>↶ Desfazer</button><button id="ifRefazer" title="Refazer (Ctrl+Y)" disabled>↷ Refazer</button></div>
         <div class="linha"><button class="primario" id="ifSalvar" disabled>Salvar no projeto</button><button id="ifDescartar" disabled>Descartar</button></div>
         <span class="dica" id="ifConta"></span>
+      </div>
+      <div class="grupo">
+        <h3>Telas do jogo</h3>
+        <div class="if-lista-telas" id="ifListaTelas"><p class="dica">Carregando o jogo…</p></div>
+        <span class="dica">Abra qualquer tela sem precisar jogar até ela: o editor entra no modo editar nela.</span>
       </div>
       <div class="grupo arvore-grupo" id="ifArvoreGrupo">
         <h3>Nós da tela</h3>
@@ -439,6 +466,24 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
 <div class="modal" id="modalFechar" hidden><div class="caixa" style="width:min(500px,100%)" role="alertdialog" aria-labelledby="fecharTitulo"><div class="cab"><b id="fecharTitulo">Arte não salva</b></div>
   <div class="grupo" style="padding:12px"><p style="margin:0">A arte <b id="fecharNome"></b> tem mudanças que ainda não foram salvas. O que deseja fazer?</p></div>
   <div class="pe"><button id="fecharVoltar">Continuar editando</button><span style="flex:1"></span><button id="fecharSem" class="perigo">Fechar sem salvar</button><button class="primario" id="fecharSalvar">Salvar e fechar</button></div></div></div>
+<div class="previa" id="previa" hidden role="dialog" aria-label="Prévia ao vivo">
+  <div class="pv-cab" id="pvCab"><b>Prévia ao vivo</b><button id="pvAbaCena" class="ativo">Cena</button><button id="pvAbaJogo">No jogo</button><span class="dica" id="pvInfo"></span><span style="flex:1"></span><button id="pvFechar" aria-label="Fechar prévia">✕</button></div>
+  <div class="pv-corpo" id="pvCena">
+    <div class="pv-barra">
+      <select id="pvFundo" aria-label="Fundo"></select><input type="color" id="pvCor" aria-label="Cor do fundo">
+      <button id="pvPorEsta" title="Põe a arte aberta na cena (ao vivo)">+ Esta arte</button>
+      <input type="text" id="pvOutra" list="pvArtes" placeholder="outra arte do jogo…" style="width:140px" aria-label="Outra arte"><datalist id="pvArtes"></datalist><button id="pvPorOutra">+ Pôr</button>
+      <select id="pvEncaixe" aria-label="Encaixe" title="Encaixe ao arrastar (Alt solta)"><option value="1">1 px</option><option value="8">8 px</option><option value="16">16 px</option><option value="32">32 px</option></select>
+      <button id="pvTirar" title="Tira a peça escolhida (Delete)">Tirar</button><button id="pvVer" title="Mostrar tudo">Ver tudo</button><button id="pvLimpar">Limpar</button>
+    </div>
+    <canvas id="pvCv" tabindex="0" aria-label="Cena da prévia"></canvas>
+    <span class="pv-dica dica">Esquerdo: mover peças · roda: zoom · roda apertada ou direito: arrastar a vista · setas: 1 px (Shift: 16)</span>
+  </div>
+  <div class="pv-corpo" id="pvJogo" hidden>
+    <div class="pv-barra"><select id="pvTela" aria-label="Tela do jogo"></select><button id="pvRecarregar">Recarregar o jogo</button><span class="dica">As artes abertas aparecem no jogo enquanto você pinta.</span></div>
+    <div class="pv-moldura" id="pvMoldura"></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="src/app.js"></script>
 </body>

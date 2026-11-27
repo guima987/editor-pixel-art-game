@@ -12,7 +12,7 @@
 //   "colisoes": [{ "x", "y", "w", "h" } | { "t": "c", "x", "y", "r" }],
 //   "marcadores": [{ "tipo": "inimigo", "x", "y" }],
 //   "props": { "chave": "valor" } }
-import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe } from './util.js';
+import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto } from './util.js';
 import { icone } from './icones.js';
 
 let projeto = null, bib = { pecas: [], marcadores: [] };
@@ -43,7 +43,7 @@ function unrle(s, n) { const v = new Uint8Array(n), p = String(s || '').split(',
 function imagem(c) {
   if (!c) return null;
   if (!imgs.has(c)) {
-    const p = (alterados.has(c) ? fetch(alterados.get(c)).then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)) : projeto.fonte.ler(c)).then(imagemDeBytes);
+    const p = imagemDoProjeto(projeto, c);
     imgs.set(c, p); p.then((im) => prontas.set(c, im)).catch(() => {});
   }
   return prontas.get(c) || null;
@@ -659,4 +659,11 @@ export async function definirProjetoMapas(p) {
   for (const f of new Set(bib.pecas.map((x) => x.folha))) imagem(f);
   montarFolhas(); montarPecas(); mostrarPincel(); montarTudo();
 }
+// Arte salva no pixel art: o mapa e as peças já mostram a nova.
+window.addEventListener('arte-salva', (e) => {
+  const c = e.detail.caminho;
+  if (!projeto || !imgs.has(c)) return;
+  imgs.delete(c); prontas.delete(c); imagem(c);
+  if (bib.pecas.some((p) => p.folha === c)) imgs.get(c).then(() => montarPecas()).catch(() => {});
+});
 requestAnimationFrame(quadro); requestAnimationFrame(quadroFolha);

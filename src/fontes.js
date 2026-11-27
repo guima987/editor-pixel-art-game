@@ -61,6 +61,13 @@ export function fonteGitHub({ dono, repo, ramo = '', token = '' }) {
       if (j.content?.sha) shas.set(caminho, j.content.sha);
       return j.commit?.html_url || '';
     },
+    // Último commit que mexeu num arquivo: { sha, data } (para saber quando o jogo foi gerado de novo).
+    async ultimoCommit(caminho) {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/commits?path=${encodeURIComponent(caminho)}&sha=${encodeURIComponent(ramo)}&per_page=1`, { headers: cab() });
+      if (!r.ok) throw await erro(r, 'Ver commits');
+      const j = await r.json();
+      return j[0] ? { sha: j[0].sha, data: j[0].commit?.committer?.date } : null;
+    },
   };
   return fonte;
 }
@@ -106,7 +113,9 @@ export async function fontePasta(dir) {
 //     "ladrilho": 16, "fundoMapa": "#4f8a3b", (tamanho da célula e cor de fundo dos mapas novos)
 //     "grades": { "agua": "#3d7fd1" },          (terrenos que os mapas novos já trazem)
 //     "propsMapa": { "tipo": "batalha" },       (propriedades que os mapas novos já trazem)
-//     "biblioteca": "editor/biblioteca.json" }  (peças com nome e marcadores do jogo, para a aba Mapas)
+//     "biblioteca": "editor/biblioteca.json",   (peças com nome e marcadores do jogo, para a aba Mapas)
+//     "publicacao": { "arquivo": "dist/jogo.html", "ignorar": ["editor/notas-artes.json"] } }
+//        (o arquivo que uma automação do repositório gera de novo a cada gravação: o editor avisa quando ficou pronto)
 export async function abrirProjeto(fonte) {
   const arquivos = await fonte.listar();
   let cfg = {};

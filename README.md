@@ -6,7 +6,9 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
 - **Pixel art**: abre qualquer PNG do jogo em abas. Lápis, pincel, borracha, linhas, formas, balde, trocar cor,
   conta-gotas (volta ao lápis depois de pegar a cor), seleções (retângulo, círculo e pixel a pixel, com + e −;
   Ctrl+clique também seleciona pixels), mover, distorcer, espelhar, girar, mudar o tamanho da tela e redimensionar sem borrar.
-  Salvar grava o PNG de volta no repositório (um commit). A aba **+** cria uma arte nova numa pasta do jogo, com
+  **Prévia ao vivo**: uma janela que se arrasta e muda de tamanho, com a arte numa cena (fundo de cor ou um mapa,
+  junto com outras artes do jogo) ou no jogo de verdade, numa tela escolhida — cada pixel pintado aparece na hora.
+  Salvar grava o PNG de volta no repositório (um commit) e a miniatura da lista, os mapas e a interface já mostram a nova. A aba **+** cria uma arte nova numa pasta do jogo, com
   uma observação do que ela é (fica em `editor/notas-artes.json`). Fechar uma aba não salva pergunta antes.
 - **Interface**: o jogo roda em duas telas de celular (em pé e deitado). Em **Editar interface** o jogo para e:
   - a **árvore de nós** (à esquerda) mostra quem é mãe e quem é filho; mover a mãe leva os filhos junto;
@@ -16,6 +18,8 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
   - painéis: qualquer imagem do projeto vira moldura 9-slice;
   - **Ctrl+Z / Ctrl+Y** desfazem e refazem; **zoom** com os botões ou Ctrl + roda;
   - “Original do jogo” e “Como estava salvo” voltam um elemento atrás.
+  - **Telas do jogo**: o jogo pode registrar as telas dele (`window.EDITOR_TELAS`) e o editor abre qualquer uma
+    direto no modo editar, sem precisar jogar até ela; elementos escondidos aparecem pela árvore (botão ◌).
   Tudo vai para um arquivo `interface.json`, que a `ponte.js` aplica no jogo publicado.
 - **Dados**: abre os `.json` do jogo (nomes, textos, preços, vida…) como formulário e grava de volta.
 - **Mapas**: mapas de ladrilhos em `mapas/*.json`. Camadas de ladrilhos (no chão ou na frente) e de objetos,
@@ -93,6 +97,23 @@ A biblioteca (opcional) dá nomes às peças e desenho aos marcadores:
 { "pecas": [{ "nome": "arvore", "folha": "assets/tiles.png", "x": 0, "y": 0, "w": 32, "h": 32, "ax": 16, "ay": 32, "n": 1 }],
   "marcadores": [{ "tipo": "slime", "nome": "Slime", "folha": "assets/slime.png", "x": 0, "y": 0, "w": 16, "h": 16, "ax": 8, "ay": 14 }] }
 ```
+
+### Telas do jogo (opcional)
+
+Para a aba Interface abrir qualquer tela sem precisar jogar, o jogo registra uma função para cada uma:
+
+```js
+window.EDITOR_TELAS = {
+  'Menu principal': () => abrirMenu(),
+  'Loja': () => abrirLoja(),
+  'Resultado da batalha': async () => { await abrirBatalhaDeExemplo(); mostrarResultado(); },
+};
+```
+
+### Publicação
+
+Com `"publicacao": { "arquivo": "dist/jogo.html" }` no `editor.json`, depois de cada gravação o editor acompanha
+até esse arquivo ser gerado de novo (por exemplo, por um GitHub Actions) e avisa “No jogo ✓”.
 
 ### `ponte.js` (para a aba Interface)
 

@@ -23,7 +23,35 @@ for (const n of Object.keys(ABAS)) $('aba' + n).onclick = () => abrirAba(n);
 
 // --- projeto
 let projeto = null;
+// Cada gravação: o editor acompanha até a mudança estar no jogo (quando o projeto diz qual arquivo é gerado).
+const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+let pub = null; // { base: sha antes, t: timeout, tent }
+function marcarPub(txt, cls) { const b = $('pubEstado'); b.textContent = txt; b.className = 'pub ' + (cls || ''); b.hidden = false; }
+async function aoGravar(caminho) {
+  const cfg = projeto?.cfg.publicacao, f = projeto?.fonte;
+  if (!cfg?.arquivo || f?.tipo !== 'github' || !f.ultimoCommit || caminho === cfg.arquivo || (cfg.ignorar || []).includes(caminho)) { marcarPub(`Salvo ✓ ${hora()}`, 'ok'); return; }
+  if (!pub) { pub = { base: null, tent: 0 }; try { pub.base = (await f.ultimoCommit(cfg.arquivo))?.sha || ''; } catch { pub.base = ''; } }
+  pub.tent = 0; clearTimeout(pub.t);
+  marcarPub('Salvo · indo para o jogo…', 'indo');
+  const olhar = async () => {
+    if (!pub) return;
+    try {
+      const u = await f.ultimoCommit(cfg.arquivo);
+      if (u && u.sha !== pub.base) { pub = null; marcarPub(`No jogo ✓ ${hora()}`, 'ok'); toast('Pronto: as mudanças já estão no jogo.'); return; }
+    } catch { /* tenta de novo */ }
+    if (++pub.tent > 45) { pub = null; marcarPub('Salvo; o jogo ainda não foi gerado (veja Actions no GitHub)', 'erro'); return; }
+    pub.t = setTimeout(olhar, 8000);
+  };
+  pub.t = setTimeout(olhar, 10000);
+}
+function acompanhar(fonte) {
+  if (fonte.acompanhada) return;
+  fonte.acompanhada = true;
+  const gravar = fonte.gravar.bind(fonte);
+  fonte.gravar = async (...a) => { const r = await gravar(...a); aoGravar(a[0]); return r; };
+}
 async function usarFonte(fonte, lembrar) {
+  acompanhar(fonte);
   estado('Abrindo ' + fonte.nome + '…');
   try {
     projeto = await abrirProjeto(fonte);
