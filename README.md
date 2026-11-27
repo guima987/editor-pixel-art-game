@@ -57,7 +57,10 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
 | Mapas | K, A | Caminho, zona/porta |
 | Todas | Ctrl+Alt+S | Salvar tudo num commit só |
 
-Todos os atalhos podem ser trocados no botão ⌨ do topo.
+| Pixel art | Ctrl+O | Galeria de artes |
+| Todas | F1 | Guia “Como usar” |
+
+Todos os atalhos podem ser trocados no botão ⌨ do topo. Parando o mouse em cima de qualquer botão aparece o que ele faz.
 
 ## Usar
 
@@ -101,6 +104,9 @@ No Chrome ou Edge do computador também dá para **abrir uma pasta** do disco e 
 | `grades` | Terrenos que os mapas novos já trazem, com a cor de cada um: `{ "agua": "#3d7fd1" }`. |
 | `propsMapa` | Propriedades que os mapas novos já trazem. |
 | `biblioteca` | Arquivo com as peças e os marcadores do jogo (abaixo). |
+| `pacote` | Pastas com o pacote de artes inteiro (aparece em Pixel art → Pacote inteiro). |
+| `categorias` | Abas da galeria de artes: `{ "Inimigos": ["enemies", "goblin"] }` (palavras no caminho do arquivo). |
+| `gruposMapas` | Nomes dos grupos de mapas: `{ "campos": "Campos do Portão" }` (campos1, campos2… ficam juntos). |
 
 Dá para preencher tudo pela aba **Projeto** e apertar “Salvar editor.json”.
 

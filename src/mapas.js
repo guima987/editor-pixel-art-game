@@ -15,6 +15,7 @@
 //   "props": { "chave": "valor" } }
 import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto, perguntar, confirmar } from './util.js';
 import { icone } from './icones.js';
+import { DICAS_MAPA } from './dicas.js';
 import { registrar } from './comandos.js';
 import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO } from './interface.js';
 import { historico, abrirVersoes } from './versoes.js';
@@ -86,6 +87,7 @@ async function abrir(c) {
   pilha.length = 0; refazer.length = 0; ui.sel = null; ui.camada = Math.max(0, mapa.camadas.findIndex((k) => k.tipo === 'objetos'));
   for (const f of mapa.folhas) imagem(f);
   for (const p of bib.pecas.slice(0, 1)) imagem(p.folha);
+  try { localStorage.setItem('editorpx:ultimoMapa:' + projeto.fonte.nome, c); } catch { /* sem armazenamento */ }
   centralizar(); montarTudo();
 }
 async function novo() {
@@ -637,7 +639,7 @@ function montarFerramentas() {
   const box = $('mpFerr'); box.innerHTML = '';
   for (const [id, nome, t] of FERR) {
     const b = document.createElement('button'); b.className = ui.ferr === id ? 'ativo' : '';
-    b.innerHTML = `${icone(id === 'borracha' ? 'borracha' : id === 'mao' ? 'mao' : id)}<span class="nome">${nome}</span><span class="tecla">${t}</span>`; b.title = `${nome} (${t})`; b.onclick = () => trocarFerramenta(id);
+    b.innerHTML = `${icone(id === 'borracha' ? 'borracha' : id === 'mao' ? 'mao' : id)}<span class="nome">${nome}</span><span class="tecla">${t}</span>`; b.title = `${nome} (tecla ${t}): ${DICAS_MAPA[id] || ''}`; b.onclick = () => trocarFerramenta(id);
     box.append(b);
   }
 }
@@ -942,6 +944,10 @@ export async function definirProjetoMapas(p) {
   }
   for (const f of new Set(bib.pecas.map((x) => x.folha))) imagem(f);
   montarFolhas(); montarPecas(); mostrarPincel(); montarTudo();
+  // Abre sozinho o último mapa editado (ou o primeiro da lista).
+  let ultimo = null; try { ultimo = localStorage.getItem('editorpx:ultimoMapa:' + p.fonte.nome); } catch { /* sem armazenamento */ }
+  const lista = arquivosMapas(), alvo = lista.includes(ultimo) ? ultimo : lista[0];
+  if (alvo && !mapa) abrir(alvo);
 }
 // Arte salva no pixel art: o mapa e as peças já mostram a nova.
 window.addEventListener('arte-salva', (e) => {

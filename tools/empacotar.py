@@ -5,7 +5,7 @@ A ponte (ponte/ponte.js) vai junto como texto, para o editor pôr dentro do jogo
 import json, pathlib, re
 
 raiz = pathlib.Path(__file__).resolve().parent.parent
-ORDEM = ['util', 'icones', 'comandos', 'fontes', 'versoes', 'escolherImagem', 'interface', 'previa', 'pixel', 'mapas', 'dados', 'textos', 'arquivos', 'sons', 'app']
+ORDEM = ['util', 'dicas', 'ajuda', 'icones', 'comandos', 'fontes', 'versoes', 'escolherImagem', 'interface', 'previa', 'pixel', 'mapas', 'dados', 'textos', 'arquivos', 'sons', 'app']
 IMPORT = re.compile(r"^import\s+(?:\{([^}]*)\}\s+from\s+)?'\./(\w+)\.js';\n", re.M)
 
 def renomear(nomes):

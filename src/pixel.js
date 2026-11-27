@@ -3,6 +3,7 @@
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
 import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto, perguntar, confirmar, janelaInfo } from './util.js';
 import { ligarPrevia, abrirPrevia } from './previa.js';
+import { DICAS_PIXEL } from './dicas.js';
 import { registrar } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
 import { icone } from './icones.js';
@@ -268,7 +269,7 @@ function montarFerramentasPixel() {
   const el = $('ferrPixel'); el.innerHTML = '';
   for (const [id, nome, tecla] of FERR_PIXEL) {
     const b = document.createElement('button');
-    b.className = (px.esq === id ? 'ativo' : '') + (px.dir === id ? ' dir' : ''); b.innerHTML = `${icone(id)}<span class="nome">${nome}</span><span class="tecla">${tecla}</span>`; b.title = `${nome} (${tecla}) · esquerdo: botão esquerdo · direito: botão direito`;
+    b.className = (px.esq === id ? 'ativo' : '') + (px.dir === id ? ' dir' : ''); b.innerHTML = `${icone(id)}<span class="nome">${nome}</span><span class="tecla">${tecla}</span>`; b.title = `${nome} (tecla ${tecla}): ${DICAS_PIXEL[id] || ''}\nClique com o esquerdo para usar no botão esquerdo do mouse; com o direito, no botão direito.`;
     b.onclick = () => { trocarFerramentaPixel(id, 0); };
     b.oncontextmenu = (e) => { e.preventDefault(); trocarFerramentaPixel(id, 1); };
     el.append(b);

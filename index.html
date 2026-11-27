@@ -76,6 +76,16 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .gal-cab b { font-size: 16px; }
 .tabela-dif { border-collapse: collapse; width: 100%; font-size: 12px; }
 .tabela-dif td, .tabela-dif th { border: 1px solid var(--borda); padding: 3px 6px; text-align: left; vertical-align: top; word-break: break-word; }
+.balao-dica { position: fixed; z-index: 100; max-width: 320px; background: #fdf6e3; color: #1d1b16; border-radius: 8px; padding: 7px 10px; box-shadow: 0 6px 24px #000a; font-size: 12px; line-height: 1.35; pointer-events: none; display: flex; flex-direction: column; gap: 2px; }
+.balao-dica[hidden] { display: none; }
+.balao-dica b { font-size: 12.5px; }
+.balao-dica small { color: #5a5446; }
+.ajuda-corpo { display: grid; grid-template-columns: 170px 1fr; min-height: 0; overflow: hidden; }
+.ajuda-corpo nav { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-right: 1px solid var(--borda); overflow: auto; }
+.ajuda-corpo nav button { text-align: left; }
+.ajuda-corpo nav button.ativo { background: var(--acento); color: #1b1300; border-color: var(--acento); }
+.ajuda-corpo article { padding: 6px 18px 18px; overflow: auto; line-height: 1.55; font-size: 13.5px; }
+.ajuda-corpo article li { margin-bottom: 6px; }
 .lista-recentes { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 .rec { border: 1px solid var(--borda); border-radius: 6px; padding: 6px 8px; background: var(--bg); }
 .rec .quando { font-weight: 600; font-size: 12px; }
@@ -315,7 +325,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
     </nav>
     <span class="espaco"></span>
     <button id="salvarTudo" class="primario" title="Grava todas as mudanças abertas num commit só (Ctrl+Alt+S)">Salvar tudo</button>
-    <button id="abrirPaleta" title="Paleta de comandos (Ctrl+K)">⌘ Comandos <kbd>Ctrl+K</kbd></button><button id="abrirAtalhos" title="Mudar os atalhos do teclado">⌨</button>
+    <button id="abrirPaleta" title="Paleta de comandos (Ctrl+K)">⌘ Comandos <kbd>Ctrl+K</kbd></button><button id="abrirAjuda" title="Como usar: um guia rápido de cada parte do editor (F1)">❓ Como usar</button><button id="abrirAtalhos" title="Mudar os atalhos do teclado">⌨</button>
     <span class="pub" id="pubEstado" hidden role="status"></span>
     <span id="estado">Nenhum projeto aberto</span>
   </header>

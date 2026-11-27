@@ -7,6 +7,8 @@ import { definirProjetoDados, dadosNaoSalvos, pendenteDados, rascunhoDados, rest
 import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas, pendenteMapa, rascunhoMapa, restaurarMapa, mostrarMudancasMapa } from './mapas.js';
 import { textosNaoSalvos, mostrarTextos } from './textos.js';
 import './arquivos.js';
+import { iniciarDicas } from './dicas.js';
+import { abrirAjuda } from './ajuda.js';
 import './sons.js';
 import { registrar, abrirPaleta, abrirAtalhos } from './comandos.js';
 
@@ -160,6 +162,10 @@ window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfa
 
 // --- início: ?repo=dono/nome&ramo=… abre direto (só leitura se não houver token lembrado)
 iniciarPixel();
+iniciarDicas();
+$('abrirAjuda').onclick = () => abrirAjuda(guardar.ler('aba', 'Projeto'));
+if (!guardar.ler('viuAjuda')) { guardar.pôr('viuAjuda', true); setTimeout(() => abrirAjuda('Projeto'), 400); } // primeira vez: o guia abre sozinho
+document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDefault(); abrirAjuda(guardar.ler('aba', 'Projeto')); } });
 montarRecentes();
 const q = new URLSearchParams(location.search);
 const pedido = q.get('repo');
