@@ -1,0 +1,18 @@
+{
+  "titulo": "Colete as moedas",
+  "corCeu": "#7ec8e3",
+  "heroi": {
+    "nome": "Tibério",
+    "velocidade": 1.2,
+    "pulo": 3.2
+  },
+  "moeda": {
+    "valor": 1,
+    "quantas": 5
+  },
+  "textos": {
+    "pular": "Pular",
+    "pontos": "Moedas",
+    "pausa": "Pausa"
+  }
+}

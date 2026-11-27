@@ -1,0 +1,506 @@
+// Editor de pixel art: abas com várias artes, lápis, pincel, borracha, linhas e formas, balde, trocar cor,
+// conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar tela e redimensionar, copiar e colar entre
+// abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
+import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes } from './util.js';
+
+let projeto = null;
+const px = {
+  docs: [], ativo: null, esq: 'lapis', dir: 'borracha', cor: [[63, 40, 50, 255], [255, 255, 255, 0]], corEditada: 0,
+  tamanho: 1, preenchido: false, fundo: '#2b3040', grade: 0.35, clip: null, arr: null, pan: null, mouse: { x: -1, y: -1 },
+};
+const cvX = $('cvPixel'), ctxX = cvX.getContext('2d');
+const FERR_PIXEL = [
+  ['lapis', 'Lápis', 'P'], ['pincel', 'Pincel', 'B'], ['borracha', 'Borracha', 'E'], ['linha', 'Linha', 'L'],
+  ['retangulo', 'Retângulo', 'R'], ['elipse', 'Círculo', 'O'], ['triangulo', 'Triângulo', 'Y'], ['balde', 'Balde', 'G'],
+  ['trocar', 'Trocar cor', 'K'], ['conta', 'Conta-gotas', 'I'], ['selRet', 'Seleção ▭', 'M'], ['selCirc', 'Seleção ◯', 'J'],
+  ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['mao', 'Mover tela', 'H'],
+];
+const docAtivo = () => px.docs.find((d) => d.id === px.ativo) || null;
+
+// --- documento: pixels RGBA num Uint8ClampedArray
+function novoDoc(origem, nome, im, reg) {
+  const w = reg ? reg.w : im.width, h = reg ? reg.h : im.height, [c, g] = canvasDe(w, h);
+  g.drawImage(im, reg ? reg.x : 0, reg ? reg.y : 0, w, h, 0, 0, w, h);
+  const d = { id: 'd' + Math.random().toString(36).slice(2, 8), nome, origem, w, h, dados: g.getImageData(0, 0, w, h).data, desfazer: [], refazer: [], sujo: false, cam: null, sel: null, flut: null, quad: null, salvo: null };
+  d.cv = c; d.g = g;
+  return d;
+}
+function atualizarCv(d) { if (d.cv.width !== d.w || d.cv.height !== d.h) { d.cv.width = d.w; d.cv.height = d.h; } d.g.putImageData(new ImageData(new Uint8ClampedArray(d.dados), d.w, d.h), 0, 0); }
+function guardarPx(d) { d.desfazer.push({ w: d.w, h: d.h, dados: new Uint8ClampedArray(d.dados) }); if (d.desfazer.length > 200) d.desfazer.shift(); d.refazer = []; d.sujo = true; montarDocs(); }
+function voltarPx(d, de, para) {
+  if (!de.length) return;
+  para.push({ w: d.w, h: d.h, dados: new Uint8ClampedArray(d.dados) });
+  const s = de.pop(); d.w = s.w; d.h = s.h; d.dados = s.dados; d.sel = null; d.flut = null; d.quad = null;
+  atualizarCv(d); atualizarPaleta(); d.sujo = true; montarDocs(); montarOpcoesPixel();
+}
+const pegar = (d, x, y) => { const i = (y * d.w + x) * 4; return [d.dados[i], d.dados[i + 1], d.dados[i + 2], d.dados[i + 3]]; };
+function pintarPx(d, x, y, c) {
+  if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
+  if (d.sel && !d.sel.mask[y * d.w + x]) return; // com seleção, só pinta dentro dela
+  const i = (y * d.w + x) * 4; d.dados[i] = c[0]; d.dados[i + 1] = c[1]; d.dados[i + 2] = c[2]; d.dados[i + 3] = c[3];
+}
+function carimboPx(d, x, y, c, tam, redondo) {
+  if (tam <= 1) { pintarPx(d, x, y, c); return; }
+  const r = (tam - 1) / 2;
+  for (let j = -Math.floor(r); j <= Math.ceil(r); j++) for (let i = -Math.floor(r); i <= Math.ceil(r); i++) if (!redondo || i * i + j * j <= r * r + 0.5) pintarPx(d, x + i, y + j, c);
+}
+function linhaPts(x0, y0, x1, y1) {
+  const pts = [], dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let e = dx + dy, x = x0, y = y0;
+  for (;;) { pts.push([x, y]); if (x === x1 && y === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x += sx; } if (e2 <= dx) { e += dx; y += sy; } }
+  return pts;
+}
+function elipsePts(x0, y0, x1, y1, cheia) {
+  const pts = [], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.abs(x1 - x0) / 2 + 0.5, ry = Math.abs(y1 - y0) / 2 + 0.5;
+  const mx0 = Math.min(x0, x1), mx1 = Math.max(x0, x1), my0 = Math.min(y0, y1), my1 = Math.max(y0, y1);
+  const den = (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  for (let y = my0; y <= my1; y++) for (let x = mx0; x <= mx1; x++) {
+    if (!den(x, y)) continue;
+    if (cheia || !den(x - 1, y) || !den(x + 1, y) || !den(x, y - 1) || !den(x, y + 1)) pts.push([x, y]);
+  }
+  return pts;
+}
+function retPts(x0, y0, x1, y1, cheio) {
+  const pts = [], a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(y0, y1), d = Math.max(y0, y1);
+  for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) if (cheio || x === a || x === b || y === c || y === d) pts.push([x, y]);
+  return pts;
+}
+function trianguloPts(x0, y0, x1, y1, cheio) {
+  const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(y0, y1), d = Math.max(y0, y1), topo = [Math.round((a + b) / 2), c];
+  const contorno = [...linhaPts(topo[0], topo[1], a, d), ...linhaPts(a, d, b, d), ...linhaPts(b, d, topo[0], topo[1])];
+  if (!cheio) return contorno;
+  const pts = [...contorno];
+  for (let y = c; y <= d; y++) { const t = d === c ? 1 : (y - c) / (d - c), xa = Math.round(topo[0] - (topo[0] - a) * t), xb = Math.round(topo[0] + (b - topo[0]) * t); for (let x = xa; x <= xb; x++) pts.push([x, y]); }
+  return pts;
+}
+const iguais = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+function balde(d, x, y, c) {
+  if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
+  const alvo = pegar(d, x, y); if (iguais(alvo, c)) return;
+  const vistos = new Uint8Array(d.w * d.h), pilha = [[x, y]];
+  while (pilha.length) {
+    const [a, b] = pilha.pop();
+    if (a < 0 || b < 0 || a >= d.w || b >= d.h || vistos[b * d.w + a] || !iguais(pegar(d, a, b), alvo)) continue;
+    if (d.sel && !d.sel.mask[b * d.w + a]) continue;
+    vistos[b * d.w + a] = 1; pintarPx(d, a, b, c);
+    pilha.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
+  }
+}
+function trocarCor(d, x, y, c) {
+  if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
+  const alvo = pegar(d, x, y);
+  for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) if (iguais(pegar(d, i, j), alvo)) pintarPx(d, i, j, c);
+}
+
+// --- seleção (máscara) e camada flutuante (colar, mover, distorcer)
+function selecionar(d, pts) {
+  const mask = new Uint8Array(d.w * d.h); let x0 = d.w, y0 = d.h, x1 = -1, y1 = -1;
+  for (const [x, y] of pts) if (x >= 0 && y >= 0 && x < d.w && y < d.h) { mask[y * d.w + x] = 1; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  d.sel = x1 < 0 ? null : { mask, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+function recortarSel(d, limpar) {
+  const s = d.sel || { x: 0, y: 0, w: d.w, h: d.h, mask: null }, out = new Uint8ClampedArray(s.w * s.h * 4);
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    const gx = s.x + x, gy = s.y + y; if (s.mask && !s.mask[gy * d.w + gx]) continue;
+    const i = (gy * d.w + gx) * 4, o = (y * s.w + x) * 4;
+    for (let k = 0; k < 4; k++) out[o + k] = d.dados[i + k];
+    if (limpar) d.dados[i + 3] = 0, d.dados[i] = d.dados[i + 1] = d.dados[i + 2] = 0;
+  }
+  return { w: s.w, h: s.h, dados: out, x: s.x, y: s.y };
+}
+function fixarFlut(d) {
+  const f = d.flut; if (!f) return;
+  const img = d.quad ? distorcida(f, d.quad) : { ...f };
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const o = (y * img.w + x) * 4; if (!img.dados[o + 3]) continue;
+    const gx = img.x + x, gy = img.y + y; if (gx < 0 || gy < 0 || gx >= d.w || gy >= d.h) continue;
+    const i = (gy * d.w + gx) * 4; for (let k = 0; k < 4; k++) d.dados[i + k] = img.dados[o + k];
+  }
+  d.flut = null; d.quad = null; d.sel = null; atualizarCv(d); atualizarPaleta();
+}
+// Distorção livre: os 4 cantos viram um quadrilátero; cada pixel de destino busca a origem por bilinear inversa (vizinho mais próximo).
+function distorcida(f, q) {
+  const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...xs)), y0 = Math.floor(Math.min(...ys)), x1 = Math.ceil(Math.max(...xs)), y1 = Math.ceil(Math.max(...ys));
+  const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), out = new Uint8ClampedArray(w * h * 4);
+  const [A, B, C, D] = q; // topo-esq, topo-dir, base-dir, base-esq
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const uv = bilinearInversa(x0 + x + 0.5, y0 + y + 0.5, A, B, C, D);
+    if (!uv) continue;
+    const [u, v] = uv; if (u < 0 || v < 0 || u > 1 || v > 1) continue;
+    const sx = Math.min(f.w - 1, Math.floor(u * f.w)), sy = Math.min(f.h - 1, Math.floor(v * f.h)), i = (sy * f.w + sx) * 4, o = (y * w + x) * 4;
+    for (let k = 0; k < 4; k++) out[o + k] = f.dados[i + k];
+  }
+  return { x: x0, y: y0, w, h, dados: out };
+}
+function bilinearInversa(px0, py0, A, B, C, D) {
+  // P = A + u(B-A) + v(D-A) + uv(A-B+C-D)
+  const ex = B[0] - A[0], ey = B[1] - A[1], fx = D[0] - A[0], fy = D[1] - A[1], gx = A[0] - B[0] + C[0] - D[0], gy = A[1] - B[1] + C[1] - D[1], hx = px0 - A[0], hy = py0 - A[1];
+  const k2 = gx * fy - gy * fx, k1 = ex * fy - ey * fx + hx * gy - hy * gx, k0 = hx * ey - hy * ex;
+  let v;
+  if (Math.abs(k2) < 1e-9) v = -k0 / k1;
+  else { const disc = k1 * k1 - 4 * k0 * k2; if (disc < 0) return null; const s = Math.sqrt(disc), v1 = (-k1 - s) / (2 * k2), v2 = (-k1 + s) / (2 * k2); v = v1 >= -0.001 && v1 <= 1.001 ? v1 : v2; }
+  const den = ex + gx * v, deny = ey + gy * v;
+  const u = Math.abs(den) > Math.abs(deny) ? (hx - fx * v) / den : (hy - fy * v) / deny;
+  return [u, v];
+}
+function iniciarFlut(d, img, x, y) { d.flut = { ...img, x, y }; d.quad = null; }
+
+// --- abrir artes
+
+function centralizarDoc(d) {
+  const r = cvX.getBoundingClientRect(), z = clamp(Math.floor(Math.min((r.width - 40) / d.w, (r.height - 80) / d.h)), 1, 48);
+  d.cam = { z, x: d.w / 2 - r.width / 2 / z, y: d.h / 2 - (r.height + 30) / 2 / z };
+}
+function montarDocs() {
+  const el = $('docs'); el.innerHTML = '';
+  for (const d of px.docs) {
+    const b = document.createElement('div'); b.className = 'doc' + (d.id === px.ativo ? ' ativo' : '');
+    b.innerHTML = `${d.sujo ? '<span class="sujo" title="Não salvo"></span>' : ''}<span></span><button class="x" aria-label="Fechar aba">✕</button>`;
+    b.querySelector('span:not(.sujo)').textContent = d.nome;
+    b.onclick = () => { px.ativo = d.id; montarDocs(); atualizarPaleta(); montarOpcoesPixel(); };
+    b.querySelector('.x').onclick = (e) => { e.stopPropagation(); px.docs = px.docs.filter((x) => x !== d); if (px.ativo === d.id) px.ativo = px.docs[0]?.id || null; montarDocs(); };
+    el.append(b);
+  }
+  $('semDoc').hidden = !!px.docs.length;
+  const d = docAtivo();
+  if (d) { $('pxLarg').value = d.w; $('pxAlt').value = d.h; $('pxInfoSalvo').textContent = d.origem ? `${d.origem}${d.sujo ? ' · não salva' : d.salvo ? ' · salva ' + d.salvo : ''}` : 'Arte nova: ainda não salva.'; }
+}
+function atualizarPaleta() {
+  const d = docAtivo(), el = $('paletaArte'); el.innerHTML = '';
+  if (!d) return;
+  const cores = new Map();
+  for (let i = 0; i < d.dados.length; i += 4) { if (!d.dados[i + 3]) continue; const k = `${d.dados[i]},${d.dados[i + 1]},${d.dados[i + 2]},${d.dados[i + 3]}`; cores.set(k, (cores.get(k) || 0) + 1); if (cores.size > 96) break; }
+  for (const k of [...cores.keys()].slice(0, 96)) {
+    const c = k.split(',').map(Number), b = document.createElement('button');
+    b.style.background = `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`; b.title = 'Esquerdo: cor do botão esquerdo · direito: cor do botão direito';
+    b.onclick = () => definirCor(0, c); b.oncontextmenu = (e) => { e.preventDefault(); definirCor(1, c); };
+    el.append(b);
+  }
+}
+const hex = (c) => '#' + c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+function definirCor(k, c) {
+  px.cor[k] = [...c]; px.corEditada = k;
+  for (const [i, id] of [[0, 'cor1'], [1, 'cor2']]) { const b = $(id), cc = px.cor[i]; b.style.background = cc[3] ? `rgba(${cc[0]},${cc[1]},${cc[2]},${cc[3] / 255})` : 'repeating-conic-gradient(#888 0 25%, #555 0 50%) 0 0 / 8px 8px'; b.style.outline = i === px.corEditada ? '2px solid #4aa3ff' : ''; }
+  $('seletorCor').value = hex(px.cor[px.corEditada]); $('alfaCor').value = px.cor[px.corEditada][3];
+}
+function montarFerramentasPixel() {
+  const el = $('ferrPixel'); el.innerHTML = '';
+  for (const [id, nome, tecla] of FERR_PIXEL) {
+    const b = document.createElement('button');
+    b.className = (px.esq === id ? 'ativo' : '') + (px.dir === id ? ' dir' : ''); b.innerHTML = `${nome}<span class="tecla">${tecla}</span>`; b.title = `${nome} (${tecla}) · esquerdo: botão esquerdo · direito: botão direito`;
+    b.onclick = () => { trocarFerramentaPixel(id, 0); };
+    b.oncontextmenu = (e) => { e.preventDefault(); trocarFerramentaPixel(id, 1); };
+    el.append(b);
+  }
+}
+function trocarFerramentaPixel(id, botao) {
+  const d = docAtivo();
+  if (d?.flut && !['mover', 'distorcer'].includes(id)) { guardarPx(d); fixarFlut(d); }
+  if (botao) px.dir = id; else px.esq = id;
+  if (id === 'distorcer' && d) iniciarDistorcao(d);
+  montarFerramentasPixel(); montarOpcoesPixel();
+}
+function iniciarDistorcao(d) {
+  if (!d.flut) { const img = recortarSel(d, true); guardarPx(d); iniciarFlut(d, img, img.x, img.y); d.sel = null; atualizarCv(d); }
+  const f = d.flut; d.quad = [[f.x, f.y], [f.x + f.w, f.y], [f.x + f.w, f.y + f.h], [f.x, f.y + f.h]];
+}
+function montarOpcoesPixel() {
+  const el = $('opcoesPixel'); el.innerHTML = '<h3>Opções</h3>';
+  const usa = (...f) => f.includes(px.esq) || f.includes(px.dir);
+  const linha = (html) => { const d = document.createElement('div'); d.className = 'linha'; d.innerHTML = html; el.append(d); return d; };
+  if (usa('pincel', 'borracha')) { const d = linha(`<label for="optPxTam">Tamanho</label><input type="range" id="optPxTam" min="1" max="16" value="${px.tamanho}"><span>${px.tamanho}</span>`); d.querySelector('input').oninput = (e) => { px.tamanho = +e.target.value; d.querySelector('span').textContent = px.tamanho; }; }
+  if (usa('retangulo', 'elipse', 'triangulo')) { const d = linha(`<label><input type="checkbox" id="optPxCheio" ${px.preenchido ? 'checked' : ''}> Preenchido</label>`); d.querySelector('input').onchange = (e) => { px.preenchido = e.target.checked; }; }
+  if (usa('distorcer')) linha('<span class="dica">Arraste os cantos (quadrados) ou o meio de uma aresta. Enter aplica; Esc desfaz.</span>');
+  if (usa('mover')) linha('<span class="dica">Arraste a seleção. Ctrl+V cola como camada solta: arraste e aperte Enter (ou clique fora) para fixar.</span>');
+  if (usa('selRet', 'selCirc')) linha('<span class="dica">Ctrl+A seleciona tudo, Esc tira a seleção. Ctrl+C, Ctrl+X, Ctrl+V, Delete.</span>');
+  if (usa('trocar')) linha('<span class="dica">Pinta todos os pixels da arte que têm a cor clicada.</span>');
+}
+
+// --- desenho da área de pintura
+let dprX = 1;
+function quadroPixel() {
+  requestAnimationFrame(quadroPixel);
+  if ($('vistaPixel').hidden) return;
+  const d = docAtivo();
+  dprX = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(cvX.clientWidth * dprX), H = Math.round(cvX.clientHeight * dprX);
+  if (cvX.width !== W || cvX.height !== H) { cvX.width = W; cvX.height = H; }
+  const g = ctxX; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0e0f13'; g.fillRect(0, 0, W, H);
+  if (!d) return;
+  if (!d.cam) centralizarDoc(d);
+  const z = d.cam.z * dprX;
+  g.setTransform(z, 0, 0, z, -Math.round(d.cam.x * z), -Math.round(d.cam.y * z)); g.imageSmoothingEnabled = false;
+  g.fillStyle = px.fundo; g.fillRect(0, 0, d.w, d.h);
+  g.drawImage(d.cv, 0, 0);
+  const p1 = 1 / d.cam.z;
+  if (d.flut) {
+    const img = d.quad ? distorcida(d.flut, d.quad) : d.flut, [c, cg] = canvasDe(img.w, img.h);
+    cg.putImageData(new ImageData(new Uint8ClampedArray(img.dados), img.w, img.h), 0, 0); g.drawImage(c, img.x, img.y);
+    g.strokeStyle = '#4aa3ff'; g.lineWidth = p1; g.setLineDash([3 * p1, 2 * p1]);
+    if (d.quad) { g.beginPath(); d.quad.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); g.setLineDash([]); g.fillStyle = '#4aa3ff'; for (const [x, y] of alcas(d)) g.fillRect(x - 3 * p1, y - 3 * p1, 6 * p1, 6 * p1); }
+    else { g.strokeRect(img.x, img.y, img.w, img.h); g.setLineDash([]); }
+  }
+  // Prévia da forma sendo desenhada
+  if (px.arr?.previa) { const c = px.cor[px.arr.botao]; g.fillStyle = c[3] ? `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0.35, c[3] / 255)})` : 'rgba(255,255,255,0.4)'; for (const [x, y] of px.arr.previa) g.fillRect(x, y, 1, 1); }
+  // Grade
+  if (px.grade > 0 && d.cam.z >= 4) {
+    g.strokeStyle = `rgba(255,255,255,${px.grade * 0.5})`; g.lineWidth = p1; g.beginPath();
+    for (let x = 0; x <= d.w; x++) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y++) { g.moveTo(0, y); g.lineTo(d.w, y); }
+    g.stroke();
+    if (d.w > 16 || d.h > 16) { g.strokeStyle = `rgba(242,179,61,${px.grade * 0.6})`; g.beginPath(); for (let x = 0; x <= d.w; x += 16) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += 16) { g.moveTo(0, y); g.lineTo(d.w, y); } g.stroke(); }
+  }
+  // Seleção (formigas)
+  if (d.sel) {
+    g.strokeStyle = '#ffffff'; g.lineWidth = p1; g.setLineDash([2 * p1, 2 * p1]); g.lineDashOffset = -(performance.now() / 120) % 4 * p1; g.beginPath();
+    const s = d.sel;
+    for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) {
+      if (!s.mask[y * d.w + x]) continue;
+      if (!s.mask[(y - 1) * d.w + x] || y === 0) { g.moveTo(x, y); g.lineTo(x + 1, y); }
+      if (y === d.h - 1 || !s.mask[(y + 1) * d.w + x]) { g.moveTo(x, y + 1); g.lineTo(x + 1, y + 1); }
+      if (x === 0 || !s.mask[y * d.w + x - 1]) { g.moveTo(x, y); g.lineTo(x, y + 1); }
+      if (x === d.w - 1 || !s.mask[y * d.w + x + 1]) { g.moveTo(x + 1, y); g.lineTo(x + 1, y + 1); }
+    }
+    g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = 'rgba(242,179,61,0.5)'; g.lineWidth = p1; g.strokeRect(0, 0, d.w, d.h);
+  if (px.mouse.x >= 0 && px.mouse.x < d.w && px.mouse.y >= 0 && px.mouse.y < d.h) { g.strokeStyle = 'rgba(255,255,255,0.8)'; g.strokeRect(px.mouse.x, px.mouse.y, 1, 1); }
+  const c = px.mouse.x >= 0 && px.mouse.x < d.w && px.mouse.y >= 0 && px.mouse.y < d.h ? pegar(d, px.mouse.x, px.mouse.y) : null;
+  $('rodapePixel').textContent = `${d.w}×${d.h} · ${px.mouse.x},${px.mouse.y}${c ? ` · ${hex(c)} α${c[3]}` : ''} · zoom ${Math.round(d.cam.z * 100)}%${d.sel ? ` · seleção ${d.sel.w}×${d.sel.h}` : ''}`;
+}
+function alcas(d) { const q = d.quad, m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return [...q, m(q[0], q[1]), m(q[1], q[2]), m(q[2], q[3]), m(q[3], q[0])]; }
+
+// --- mouse na pintura
+const noPx = (e, d) => { const r = cvX.getBoundingClientRect(); const x = d.cam.x + (e.clientX - r.left) / d.cam.z, y = d.cam.y + (e.clientY - r.top) / d.cam.z; return { fx: x, fy: y, x: Math.floor(x), y: Math.floor(y) }; };
+cvX.addEventListener('contextmenu', (e) => e.preventDefault());
+cvX.addEventListener('pointerdown', (e) => {
+  const d = docAtivo(); if (!d) return;
+  cvX.setPointerCapture(e.pointerId);
+  if (e.button === 1 || (e.button === 0 && espacoApertado)) { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; e.preventDefault(); return; }
+  const botao = e.button === 2 ? 1 : 0, f = botao ? px.dir : px.esq, p = noPx(e, d), cor = px.cor[botao];
+  if (f === 'mao') { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; return; }
+  if (f === 'conta') { const c = pegar(d, clamp(p.x, 0, d.w - 1), clamp(p.y, 0, d.h - 1)); definirCor(botao, c); return; }
+  if (f === 'distorcer' && d.quad) {
+    const a = alcas(d), k = a.findIndex(([x, y]) => Math.hypot(x - p.fx, y - p.fy) < 6 / d.cam.z + 0.5);
+    if (k >= 0) { px.arr = { f, botao, alca: k, x0: p.fx, y0: p.fy, q0: d.quad.map((v) => [...v]) }; return; }
+    guardarPx(d); fixarFlut(d); return;
+  }
+  if (f === 'mover') {
+    if (!d.flut) { if (!d.sel) return; guardarPx(d); const img = recortarSel(d, true); iniciarFlut(d, img, img.x, img.y); d.sel = null; atualizarCv(d); }
+    px.arr = { f, botao, x0: p.x, y0: p.y, fx0: d.flut.x, fy0: d.flut.y }; return;
+  }
+  if (d.flut) { guardarPx(d); fixarFlut(d); }
+  if (f === 'selRet' || f === 'selCirc') { px.arr = { f, botao, x0: p.x, y0: p.y, ctrl: temCtrl(e) }; return; }
+  guardarPx(d);
+  if (f === 'lapis') { pintarPx(d, p.x, p.y, cor); px.arr = { f, botao, ux: p.x, uy: p.y }; }
+  else if (f === 'pincel' || f === 'borracha') { const c = f === 'borracha' ? [0, 0, 0, 0] : cor; carimboPx(d, p.x, p.y, c, px.tamanho, true); px.arr = { f, botao, ux: p.x, uy: p.y, c }; }
+  else if (f === 'balde') balde(d, p.x, p.y, cor);
+  else if (f === 'trocar') trocarCor(d, p.x, p.y, cor);
+  else if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(f)) px.arr = { f, botao, x0: p.x, y0: p.y, previa: [[p.x, p.y]] };
+  atualizarCv(d);
+});
+cvX.addEventListener('pointermove', (e) => {
+  const d = docAtivo(); if (!d) return;
+  if (px.pan) { d.cam.x = px.pan.cx - (e.clientX - px.pan.x) / d.cam.z; d.cam.y = px.pan.cy - (e.clientY - px.pan.y) / d.cam.z; return; }
+  const p = noPx(e, d); px.mouse = { x: p.x, y: p.y };
+  const a = px.arr; if (!a) return;
+  const cor = px.cor[a.botao];
+  if (a.f === 'lapis') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) pintarPx(d, x, y, cor); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
+  else if (a.f === 'pincel' || a.f === 'borracha') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) carimboPx(d, x, y, a.c, px.tamanho, true); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
+  else if (a.f === 'linha') a.previa = linhaPts(a.x0, a.y0, p.x, p.y);
+  else if (a.f === 'retangulo') a.previa = retPts(a.x0, a.y0, p.x, p.y, px.preenchido);
+  else if (a.f === 'elipse') a.previa = elipsePts(a.x0, a.y0, p.x, p.y, px.preenchido);
+  else if (a.f === 'triangulo') a.previa = trianguloPts(a.x0, a.y0, p.x, p.y, px.preenchido);
+  else if (a.f === 'selRet') a.previa = retPts(a.x0, a.y0, p.x, p.y, false);
+  else if (a.f === 'selCirc') a.previa = elipsePts(a.x0, a.y0, p.x, p.y, false);
+  else if (a.f === 'mover' && d.flut) { d.flut.x = a.fx0 + p.x - a.x0; d.flut.y = a.fy0 + p.y - a.y0; }
+  else if (a.f === 'distorcer') {
+    const dx = p.fx - a.x0, dy = p.fy - a.y0, q = a.q0.map((v) => [...v]);
+    const mexe = a.alca < 4 ? [a.alca] : [[0, 1], [1, 2], [2, 3], [3, 0]][a.alca - 4];
+    for (const k of mexe) { q[k][0] = Math.round(a.q0[k][0] + dx); q[k][1] = Math.round(a.q0[k][1] + dy); }
+    d.quad = q;
+  }
+});
+cvX.addEventListener('pointerup', (e) => {
+  const d = docAtivo(); if (!d) return;
+  if (px.pan) { px.pan = null; return; }
+  const a = px.arr; px.arr = null; if (!a) return;
+  const p = noPx(e, d), cor = px.cor[a.botao];
+  if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(a.f)) { for (const [x, y] of a.previa) pintarPx(d, x, y, cor); atualizarCv(d); atualizarPaleta(); }
+  else if (a.f === 'selRet' || a.f === 'selCirc') {
+    if (a.x0 === p.x && a.y0 === p.y) { d.sel = null; return; }
+    const pts = a.f === 'selRet' ? retPts(a.x0, a.y0, p.x, p.y, true) : elipsePts(a.x0, a.y0, p.x, p.y, true);
+    if (a.ctrl && d.sel) { for (let i = 0; i < d.sel.mask.length; i++) if (d.sel.mask[i]) pts.push([i % d.w, Math.floor(i / d.w)]); }
+    selecionar(d, pts);
+  } else atualizarPaleta();
+});
+cvX.addEventListener('wheel', (e) => {
+  e.preventDefault(); const d = docAtivo(); if (!d) return;
+  const r = cvX.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, wx = d.cam.x + mx / d.cam.z, wy = d.cam.y + my / d.cam.z;
+  d.cam.z = clamp(d.cam.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 0.5, 96); d.cam.x = wx - mx / d.cam.z; d.cam.y = wy - my / d.cam.z;
+}, { passive: false });
+
+// --- copiar, recortar, colar (vale entre abas)
+function copiarPx(d, cortar) {
+  if (d.flut) { px.clip = { w: d.flut.w, h: d.flut.h, dados: new Uint8ClampedArray(d.flut.dados) }; toast('Copiado.'); return; }
+  if (cortar) guardarPx(d);
+  const img = recortarSel(d, cortar); px.clip = { w: img.w, h: img.h, dados: img.dados };
+  if (cortar) { atualizarCv(d); d.sel = null; }
+  toast(cortar ? 'Recortado.' : 'Copiado.');
+}
+function colarPx(d) {
+  if (!px.clip) { toast('Nada copiado.'); return; }
+  if (d.flut) { guardarPx(d); fixarFlut(d); }
+  guardarPx(d);
+  const x = clamp(Math.floor(d.cam.x + cvX.clientWidth / 2 / d.cam.z - px.clip.w / 2), 0, Math.max(0, d.w - px.clip.w)), y = clamp(Math.floor(d.cam.y + cvX.clientHeight / 2 / d.cam.z - px.clip.h / 2), 0, Math.max(0, d.h - px.clip.h));
+  iniciarFlut(d, { ...px.clip, dados: new Uint8ClampedArray(px.clip.dados) }, x, y); d.sel = null;
+  px.esq = 'mover'; montarFerramentasPixel(); montarOpcoesPixel();
+}
+
+// --- imagem: espelhar, girar, tela, redimensionar
+function transformar(d, fn) { if (d.flut) fixarFlut(d); guardarPx(d); fn(); atualizarCv(d); montarDocs(); }
+$('pxEspelharH').onclick = () => { const d = docAtivo(); if (!d) return; transformar(d, () => { const o = new Uint8ClampedArray(d.dados.length); for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (let k = 0; k < 4; k++) o[(y * d.w + x) * 4 + k] = d.dados[(y * d.w + d.w - 1 - x) * 4 + k]; d.dados = o; }); };
+$('pxEspelharV').onclick = () => { const d = docAtivo(); if (!d) return; transformar(d, () => { const o = new Uint8ClampedArray(d.dados.length); for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (let k = 0; k < 4; k++) o[(y * d.w + x) * 4 + k] = d.dados[((d.h - 1 - y) * d.w + x) * 4 + k]; d.dados = o; }); };
+$('pxGirar').onclick = () => { const d = docAtivo(); if (!d) return; transformar(d, () => { const o = new Uint8ClampedArray(d.dados.length), w = d.h, h = d.w; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (let k = 0; k < 4; k++) o[(x * w + (w - 1 - y)) * 4 + k] = d.dados[(y * d.w + x) * 4 + k]; d.dados = o; d.w = w; d.h = h; }); };
+$('pxTela').onclick = () => {
+  const d = docAtivo(); if (!d) return;
+  const w = clamp(+$('pxLarg').value || d.w, 1, 1024), h = clamp(+$('pxAlt').value || d.h, 1, 1024), [ax, ay] = $('pxAncora').value.split(',').map(Number);
+  transformar(d, () => {
+    const o = new Uint8ClampedArray(w * h * 4), ox = Math.round((w - d.w) * ax), oy = Math.round((h - d.h) * ay);
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) { const nx = x + ox, ny = y + oy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; for (let k = 0; k < 4; k++) o[(ny * w + nx) * 4 + k] = d.dados[(y * d.w + x) * 4 + k]; }
+    d.dados = o; d.w = w; d.h = h;
+  });
+};
+$('pxEscalar').onclick = () => { const d = docAtivo(); if (!d) return; $('escLarg').value = d.w; $('escAlt').value = d.h; $('modalEscala').hidden = false; };
+$('escLarg').oninput = () => { const d = docAtivo(); if (d && $('escProp').checked) $('escAlt').value = Math.max(1, Math.round(+$('escLarg').value * d.h / d.w)); };
+$('escAlt').oninput = () => { const d = docAtivo(); if (d && $('escProp').checked) $('escLarg').value = Math.max(1, Math.round(+$('escAlt').value * d.w / d.h)); };
+$('escCancelar').onclick = () => { $('modalEscala').hidden = true; };
+$('escOk').onclick = () => {
+  const d = docAtivo(); $('modalEscala').hidden = true; if (!d) return;
+  const w = clamp(+$('escLarg').value, 1, 2048), h = clamp(+$('escAlt').value, 1, 2048);
+  transformar(d, () => { const o = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const sx = Math.floor(x * d.w / w), sy = Math.floor(y * d.h / h); for (let k = 0; k < 4; k++) o[(y * w + x) * 4 + k] = d.dados[(sy * d.w + sx) * 4 + k]; } d.dados = o; d.w = w; d.h = h; });
+};
+$('pxFundo').oninput = (e) => { px.fundo = e.target.value; };
+$('pxGrade').oninput = (e) => { px.grade = +e.target.value / 100; };
+$('cor1').onclick = () => definirCor(0, px.cor[0]);
+$('cor2').onclick = () => definirCor(1, px.cor[1]);
+$('trocaCores').onclick = () => { const a = px.cor[0]; px.cor[0] = px.cor[1]; px.cor[1] = a; definirCor(px.corEditada, px.cor[px.corEditada]); };
+$('seletorCor').oninput = (e) => { const v = e.target.value, c = [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16), +$('alfaCor').value || 255]; definirCor(px.corEditada, c); };
+$('alfaCor').oninput = (e) => { const c = [...px.cor[px.corEditada]]; c[3] = +e.target.value; definirCor(px.corEditada, c); };
+
+
+// --- abrir, criar e salvar (pelo projeto)
+async function abrirArte(caminho) {
+  const ja = px.docs.find((d) => d.origem === caminho);
+  if (ja) { px.ativo = ja.id; montarDocs(); return; }
+  let im;
+  try { im = await imagemDeBytes(await projeto.fonte.ler(caminho)); } catch (e) { toast('Não deu para abrir: ' + e.message); return; }
+  const d = novoDoc(caminho, caminho.split('/').pop(), im);
+  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel();
+}
+function novaArte() {
+  const t = prompt('Tamanho da arte nova (largura x altura, em pixels):', '32x32');
+  const m = t && t.match(/(\d+)\s*[x×*]\s*(\d+)/i);
+  if (!m) return;
+  const [c] = canvasDe(clamp(+m[1], 1, 2048), clamp(+m[2], 1, 2048));
+  const d = novoDoc(null, 'nova.png', c);
+  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel();
+}
+async function salvarArte(comoNova = false) {
+  const d = docAtivo(); if (!d) return;
+  if (!projeto) { toast('Abra um projeto (aba Projeto) para salvar.'); return; }
+  if (!projeto.fonte.podeGravar) { toast('Este projeto está só para leitura: coloque um token do GitHub na aba Projeto.'); return; }
+  if (d.flut) { guardarPx(d); fixarFlut(d); }
+  atualizarCv(d);
+  let caminho = d.origem;
+  if (comoNova || !caminho) {
+    caminho = prompt('Salvar como (caminho dentro do projeto):', caminho || (projeto.artes[0] || '') + 'nova.png');
+    if (!caminho) return;
+    caminho = caminho.replace(/^\/+/, ''); if (!/\.png$/i.test(caminho)) caminho += '.png';
+  }
+  const blob = await new Promise((ok) => d.cv.toBlob(ok, 'image/png'));
+  try {
+    $('pxSalvar').disabled = true;
+    await projeto.fonte.gravar(caminho, new Uint8Array(await blob.arrayBuffer()), `Editor de pixel art: ${caminho}`);
+    if (!projeto.arquivos.some((a) => a.caminho === caminho)) { projeto.arquivos.push({ caminho, tamanho: blob.size }); montarListaArtes(); }
+    miniaturas.delete(caminho);
+    d.origem = caminho; d.nome = caminho.split('/').pop(); d.sujo = false; d.salvo = new Date().toLocaleTimeString('pt-BR'); montarDocs(); montarOpcoesPixel();
+    toast(projeto.fonte.tipo === 'github' ? `Salvo no GitHub: ${caminho} (um commit).` : `Salvo: ${caminho}`);
+  } catch (e) { toast('Não deu para salvar: ' + e.message); } finally { $('pxSalvar').disabled = false; }
+}
+$('pxSalvar').onclick = () => salvarArte();
+$('pxSalvarComo').onclick = () => salvarArte(true);
+$('pxNova').onclick = () => novaArte();
+
+// --- lista de artes do projeto: pastas e miniaturas (carregadas quando aparecem)
+let pasta = '';
+const miniaturas = new Map();
+const vigia = new IntersectionObserver((itens) => {
+  for (const it of itens) {
+    if (!it.isIntersecting) continue;
+    vigia.unobserve(it.target);
+    const caminho = it.target.dataset.caminho, g = it.target.querySelector('canvas').getContext('2d');
+    if (!miniaturas.has(caminho)) miniaturas.set(caminho, projeto.fonte.ler(caminho).then(imagemDeBytes));
+    miniaturas.get(caminho).then((im) => g.drawImage(miniatura(im, 0, 0, im.width, im.height), 0, 0)).catch(() => {});
+  }
+});
+function montarListaArtes() {
+  const lista = $('listaArtes'), busca = $('buscaArtes').value.trim().toLowerCase();
+  lista.innerHTML = '';
+  if (!projeto) { lista.innerHTML = '<p class="dica">Abra um projeto na aba Projeto.</p>'; $('trilhaArtes').textContent = ''; return; }
+  const imgs = projeto.imagens();
+  let mostrar, pastas = [];
+  if (busca) mostrar = imgs.filter((a) => a.caminho.toLowerCase().includes(busca));
+  else {
+    mostrar = imgs.filter((a) => a.caminho.startsWith(pasta) && !a.caminho.slice(pasta.length).includes('/'));
+    pastas = [...new Set(imgs.filter((a) => a.caminho.startsWith(pasta) && a.caminho.slice(pasta.length).includes('/')).map((a) => a.caminho.slice(pasta.length).split('/')[0]))].sort();
+  }
+  const trilha = $('trilhaArtes'); trilha.innerHTML = '';
+  const ir = (p) => { pasta = p; montarListaArtes(); };
+  const raiz = document.createElement('button'); raiz.textContent = projeto.nome; raiz.onclick = () => ir(''); trilha.append(raiz);
+  let acum = '';
+  for (const parte of pasta.split('/').filter(Boolean)) { acum += parte + '/'; const b = document.createElement('button'); b.textContent = parte; const alvo = acum; b.onclick = () => ir(alvo); trilha.append(' / ', b); }
+  const pl = document.createElement('div'); pl.className = 'pastas';
+  for (const p of pastas) { const b = document.createElement('button'); b.textContent = '📁 ' + p; b.onclick = () => ir(pasta + p + '/'); pl.append(b); }
+  lista.append(pl);
+  const grade = document.createElement('div'); grade.className = 'grade-assets'; lista.append(grade);
+  for (const a of mostrar.slice(0, 400)) {
+    const d = document.createElement('div'); d.className = 'asset'; d.dataset.caminho = a.caminho; d.title = a.caminho;
+    const [c] = canvasDe(48, 48); d.append(c);
+    const s = document.createElement('span'); s.textContent = a.caminho.split('/').pop().replace(/\.png$/i, ''); d.append(s);
+    d.onclick = () => abrirArte(a.caminho);
+    grade.append(d); vigia.observe(d);
+  }
+  if (!mostrar.length && !pastas.length) grade.innerHTML = '<p class="dica">Nenhuma imagem PNG aqui.</p>';
+}
+$('buscaArtes').oninput = () => montarListaArtes();
+
+// --- teclado
+let espacoApertado = false;
+window.addEventListener('keyup', (e) => { if (e.code === 'Space') espacoApertado = false; });
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, select, textarea') || $('vistaPixel').hidden) return;
+  if (e.code === 'Space') { espacoApertado = true; e.preventDefault(); return; }
+  const d = docAtivo(), k = e.key.toLowerCase(), ctrl = temCtrl(e);
+  if (!d) return;
+  if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); voltarPx(d, d.desfazer, d.refazer); return; }
+  if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); voltarPx(d, d.refazer, d.desfazer); return; }
+  if (ctrl && k === 'c') { e.preventDefault(); copiarPx(d, false); return; }
+  if (ctrl && k === 'x') { e.preventDefault(); copiarPx(d, true); return; }
+  if (ctrl && k === 'v') { e.preventDefault(); colarPx(d); return; }
+  if (ctrl && k === 'a') { e.preventDefault(); selecionar(d, retPts(0, 0, d.w - 1, d.h - 1, true)); return; }
+  if (ctrl && k === 's') { e.preventDefault(); salvarArte(e.shiftKey); return; }
+  if (k === 'enter') { if (d.flut) { fixarFlut(d); px.esq = 'lapis'; montarFerramentasPixel(); montarOpcoesPixel(); } return; }
+  if (k === 'escape') { if (d.flut) voltarPx(d, d.desfazer, d.refazer); else d.sel = null; return; }
+  if (k === 'delete' || k === 'backspace') { if (d.sel) { guardarPx(d); recortarSel(d, true); atualizarCv(d); } return; }
+  if (k === 'x' && !ctrl) { $('trocaCores').click(); return; }
+  if (!ctrl) { const f = FERR_PIXEL.find(([, , t]) => t.toLowerCase() === k); if (f) trocarFerramentaPixel(f[0], 0); }
+});
+
+// --- início
+export function iniciarPixel() {
+  montarFerramentasPixel(); montarOpcoesPixel(); definirCor(0, px.cor[0]); montarListaArtes();
+  requestAnimationFrame(quadroPixel);
+}
+export function definirProjetoPixel(p) { projeto = p; pasta = ''; miniaturas.clear(); montarListaArtes(); }
+export const artesNaoSalvas = () => px.docs.some((d) => d.sujo);

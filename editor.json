@@ -1,0 +1,8 @@
+{
+  "nome": "Jogo de exemplo",
+  "jogo": "exemplo/index.html",
+  "artes": ["exemplo/assets/"],
+  "paineis": ["exemplo/assets/ui/"],
+  "interface": "exemplo/interface.json",
+  "dados": ["exemplo/dados/"]
+}

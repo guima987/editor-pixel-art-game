@@ -1,0 +1,121 @@
+// De onde o editor lê e onde grava os arquivos do jogo:
+//  - um repositório do GitHub (ler funciona em repositório público sem token; gravar precisa de token, e cada
+//    gravação vira um commit no ramo escolhido);
+//  - uma pasta do computador (Chrome/Edge no computador: File System Access API).
+// Cada fonte tem: nome, podeGravar, listar() → [{ caminho, tamanho }], ler(caminho) → Uint8Array,
+// gravar(caminho, Uint8Array | string, mensagem).
+
+const API = 'https://api.github.com';
+const utf8 = (t) => new TextEncoder().encode(t);
+function base64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const caminhoUrl = (c) => c.split('/').map(encodeURIComponent).join('/');
+
+export function fonteGitHub({ dono, repo, ramo = 'main', token = '' }) {
+  const cab = (accept = 'application/vnd.github+json') => ({ Accept: accept, ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-GitHub-Api-Version': '2022-11-28' });
+  const shas = new Map(); // caminho -> sha do arquivo (para gravar por cima)
+  const erro = async (r, oque) => {
+    let msg = ''; try { msg = (await r.json()).message || ''; } catch { /* sem corpo */ }
+    if (r.status === 401) return new Error('Token recusado pelo GitHub (confira se ele ainda vale).');
+    if (r.status === 403 && /rate limit/i.test(msg)) return new Error('Limite de leituras do GitHub sem token: coloque um token.');
+    if (r.status === 404) return new Error(`${oque}: não encontrado (repositório privado sem token, nome ou ramo errado).`);
+    return new Error(`${oque}: ${r.status} ${msg}`);
+  };
+  return {
+    tipo: 'github', nome: `${dono}/${repo} (${ramo})`, podeGravar: !!token, dono, repo, ramo,
+    async listar() {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/git/trees/${encodeURIComponent(ramo)}?recursive=1`, { headers: cab() });
+      if (!r.ok) throw await erro(r, 'Listar o repositório');
+      const j = await r.json();
+      shas.clear();
+      const out = [];
+      for (const t of j.tree || []) if (t.type === 'blob') { shas.set(t.path, t.sha); out.push({ caminho: t.path, tamanho: t.size || 0 }); }
+      return out;
+    },
+    async ler(caminho) {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/contents/${caminhoUrl(caminho)}?ref=${encodeURIComponent(ramo)}`, { headers: cab('application/vnd.github.raw') });
+      if (!r.ok) throw await erro(r, caminho);
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async gravar(caminho, dados, mensagem) {
+      if (!token) throw new Error('Para gravar no GitHub, coloque um token (aba Projeto).');
+      const bytes = typeof dados === 'string' ? utf8(dados) : dados;
+      let sha = shas.get(caminho);
+      if (!sha) { // arquivo novo ou lista antiga: pergunta o sha atual
+        const r = await fetch(`${API}/repos/${dono}/${repo}/contents/${caminhoUrl(caminho)}?ref=${encodeURIComponent(ramo)}`, { headers: cab() });
+        if (r.ok) sha = (await r.json()).sha;
+      }
+      const corpo = { message: mensagem || `Editor: ${caminho}`, content: base64(bytes), branch: ramo, ...(sha ? { sha } : {}) };
+      const r = await fetch(`${API}/repos/${dono}/${repo}/contents/${caminhoUrl(caminho)}`, { method: 'PUT', headers: { ...cab(), 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+      if (!r.ok) throw await erro(r, `Gravar ${caminho}`);
+      const j = await r.json();
+      if (j.content?.sha) shas.set(caminho, j.content.sha);
+      return j.commit?.html_url || '';
+    },
+  };
+}
+
+export async function fontePasta(dir) {
+  dir ||= await window.showDirectoryPicker({ mode: 'readwrite' });
+  const pegarArquivo = async (caminho, criar = false) => {
+    const partes = caminho.split('/'); let d = dir;
+    for (const p of partes.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: criar });
+    return d.getFileHandle(partes.at(-1), { create: criar });
+  };
+  return {
+    tipo: 'pasta', nome: `pasta "${dir.name}"`, podeGravar: true, dir,
+    async listar() {
+      const out = [];
+      async function andar(d, pre) {
+        for await (const [nome, h] of d.entries()) {
+          if (nome.startsWith('.') || nome === 'node_modules') continue;
+          if (h.kind === 'directory') await andar(h, pre + nome + '/');
+          else out.push({ caminho: pre + nome, tamanho: 0 });
+        }
+      }
+      await andar(dir, '');
+      return out;
+    },
+    async ler(caminho) { const f = await (await pegarArquivo(caminho)).getFile(); return new Uint8Array(await f.arrayBuffer()); },
+    async gravar(caminho, dados) {
+      const h = await pegarArquivo(caminho, true), w = await h.createWritable();
+      await w.write(typeof dados === 'string' ? utf8(dados) : dados); await w.close();
+      return '';
+    },
+  };
+}
+
+// Projeto: a fonte, a lista de arquivos e a configuração do jogo (editor.json na raiz, opcional).
+//   { "nome": "Meu jogo",
+//     "jogo": "dist/jogo.html"   (arquivo de página única no projeto) ou "https://…" (jogo publicado com a ponte),
+//     "artes": ["assets/"],      (pastas com as artes; vazio = o projeto todo)
+//     "interface": "editor/interface.json",
+//     "paineis": ["assets/ui/"], (pastas com painéis para a interface; vazio = as artes)
+//     "dados": ["data/"] }       (pastas com os .json de nomes, textos e números; vazio = o projeto todo)
+export async function abrirProjeto(fonte) {
+  const arquivos = await fonte.listar();
+  let cfg = {};
+  if (arquivos.some((a) => a.caminho === 'editor.json')) {
+    try { cfg = JSON.parse(new TextDecoder().decode(await fonte.ler('editor.json'))); } catch (e) { throw new Error('editor.json com erro: ' + e.message); }
+  }
+  const lista = (v, padrao) => {
+    const l = Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(',') : padrao;
+    return l && l.length ? l.map((p) => String(p).trim().replace(/^\.?\/+/, '')).map((p) => (p && !p.endsWith('/') ? p + '/' : p)) : padrao;
+  };
+  const projeto = {
+    fonte, arquivos, cfg,
+    nome: cfg.nome || fonte.nome,
+    artes: lista(cfg.artes, ['']),
+    paineis: lista(cfg.paineis, null) || null,
+    jogo: cfg.jogo || '',
+    interface: cfg.interface || 'editor/interface.json',
+    dados: lista(cfg.dados, ['']),
+  };
+  projeto.paineis ||= projeto.artes;
+  projeto.imagens = () => projeto.arquivos.filter((a) => /\.png$/i.test(a.caminho) && projeto.artes.some((p) => a.caminho.startsWith(p)));
+  projeto.recarregar = async () => { projeto.arquivos = await fonte.listar(); };
+  return projeto;
+}

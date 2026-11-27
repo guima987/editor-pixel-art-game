@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogo de exemplo</title>
+<!-- A ponte do editor: aplica o interface.json e conversa com o editor. -->
+<script src="../ponte/ponte.js" data-interface="interface.json"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font: 16px/1.2 system-ui, sans-serif; color: #fff; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  #hud { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  #titulo { margin: 0; font-size: 18px; text-shadow: 0 2px 0 #000; }
+  #placar { display: flex; align-items: center; gap: 6px; background: #000a; padding: 6px 10px; border-radius: 8px; }
+  #placar img { width: 20px; height: 16px; image-rendering: pixelated; }
+  #botoes { position: fixed; bottom: 16px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; }
+  #botoes img { width: 15px; height: 12px; image-rendering: pixelated; vertical-align: -1px; }
+  #botoes button:disabled { opacity: .6; }
+  #botoes button:hover:not(:disabled) { background: #ffd27a; }
+  #botoes button { font: inherit; font-weight: 700; color: #2a1d05; background: #f2b33d; border: 3px solid #2a1d05; border-radius: 8px; padding: 10px 22px; }
+  #nomeHeroi { position: fixed; left: 50%; bottom: 90px; translate: -50% 0; background: #000a; padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="tela"></canvas>
+<div id="hud">
+  <h1 id="titulo">…</h1>
+  <div id="placar"><img src="assets/moeda.png" alt=""><span id="rotuloPontos">Moedas</span>: <b id="pontos">0</b></div>
+</div>
+<div id="nomeHeroi"></div>
+<div id="botoes"><button id="pular"><img src="assets/moeda.png" alt=""> <span id="txtPular">Pular</span></button><button id="pausa">Pausa</button><button id="loja" disabled>Loja</button></div>
+<script>
+(async () => {
+  const cv = document.getElementById('tela'), g = cv.getContext('2d');
+  const carregar = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = src; });
+  const [heroi, moeda, grama] = await Promise.all(['assets/heroi.png', 'assets/moeda.png', 'assets/grama.png'].map(carregar));
+  let cfg = { titulo: 'Colete as moedas', corCeu: '#7ec8e3', heroi: { nome: 'Herói', velocidade: 1.2, pulo: 3.2 }, moeda: { valor: 1, quantas: 5 }, textos: { pular: 'Pular', pontos: 'Moedas', pausa: 'Pausa' } };
+  try { cfg = await (await fetch('dados/jogo.json')).json(); } catch { /* usa o padrão */ }
+  document.getElementById('titulo').textContent = cfg.titulo;
+  document.getElementById('nomeHeroi').textContent = cfg.heroi.nome;
+  document.getElementById('txtPular').textContent = cfg.textos.pular;
+  document.getElementById('pausa').textContent = cfg.textos.pausa;
+  document.getElementById('rotuloPontos').textContent = cfg.textos.pontos;
+  const Z = 4; // tamanho do pixel na tela
+  let W = 0, H = 0, chao = 0, x = 20, y = 0, vy = 0, dir = 1, pontos = 0, parado = false, t = 0;
+  let moedas = [];
+  function medir() { cv.width = Math.ceil(innerWidth / Z); cv.height = Math.ceil(innerHeight / Z); W = cv.width; H = cv.height; chao = H - 30; g.imageSmoothingEnabled = false; }
+  function espalhar() { moedas = Array.from({ length: cfg.moeda.quantas }, (_, i) => ({ x: 20 + ((i + 1) * W / (cfg.moeda.quantas + 1)) % (W - 30), y: chao - 14 - (i % 2) * 18 })); }
+  medir(); espalhar(); addEventListener('resize', () => { medir(); espalhar(); });
+  document.getElementById('pular').onclick = () => { if (y >= 0) vy = -cfg.heroi.pulo; };
+  document.getElementById('pausa').onclick = () => { parado = !parado; };
+  function quadro() {
+    t++;
+    if (!parado) {
+      x += dir * cfg.heroi.velocidade; if (x > W - 14 || x < 2) dir *= -1;
+      vy += 0.15; y = Math.min(0, y + vy); if (y === 0) vy = 0;
+      for (const m of moedas) if (!m.pego && Math.abs(m.x - x) < 10 && Math.abs(m.y - (chao - 14 + y)) < 12) { m.pego = true; pontos += cfg.moeda.valor; document.getElementById('pontos').textContent = pontos; }
+      if (moedas.every((m) => m.pego)) espalhar();
+    }
+    g.fillStyle = cfg.corCeu; g.fillRect(0, 0, W, H);
+    for (let gx = 0; gx < W; gx += 16) g.drawImage(grama, gx, chao);
+    g.fillStyle = '#6b4a2b'; g.fillRect(0, chao + 8, W, H);
+    for (const m of moedas) if (!m.pego) g.drawImage(moeda, Math.round(m.x), Math.round(m.y + Math.sin((t + m.x) / 10) * 1.5));
+    g.save(); g.translate(Math.round(x) + (dir < 0 ? 12 : 0), Math.round(chao - 14 + y)); g.scale(dir, 1); g.drawImage(heroi, 0, 0); g.restore();
+    requestAnimationFrame(quadro);
+  }
+  requestAnimationFrame(quadro);
+})();
+</script>
+</body>
+</html>

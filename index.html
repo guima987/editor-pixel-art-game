@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Editor Pixel Art</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315171c'/%3E%3Crect x='1' y='1' width='3' height='3' fill='%23f2b33d'/%3E%3Crect x='4' y='4' width='3' height='3' fill='%234aa3ff'/%3E%3C/svg%3E">
+<style>
+/* Estúdio escuro: painéis laterais estreitos, área de trabalho ao centro. Acento âmbar, seleção azul. */
+:root {
+  --bg: #15171c; --painel: #1d2028; --painel2: #252935; --borda: #333948; --texto: #e6e2d8; --fraco: #9aa0ae;
+  --acento: #f2b33d; --acento-t: #2a1d05; --perigo: #e5534b; --ok: #57ab5a; --sel: #4aa3ff;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--texto); font: 13px/1.35 var(--ui); overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: var(--painel2); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+button:hover { border-color: #4a5266; }
+button:disabled { opacity: .5; cursor: default; }
+button.ativo { background: var(--acento); color: var(--acento-t); border-color: var(--acento); }
+button.primario { background: var(--acento); color: var(--acento-t); border-color: var(--acento); font-weight: 600; }
+button.perigo { border-color: #6b2c29; color: #ffb4ae; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+input[type=number], input[type=text], input[type=password], input[type=url], select, textarea { background: var(--bg); border: 1px solid var(--borda); border-radius: 5px; padding: 4px 6px; min-width: 0; }
+input[type=range] { accent-color: var(--acento); }
+input[type=color] { width: 36px; height: 24px; padding: 0; border: 1px solid var(--borda); background: none; vertical-align: middle; }
+code { font: 11px var(--mono); }
+#app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--painel); border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+header h1 { font-size: 14px; margin: 0 10px 0 0; letter-spacing: .04em; text-transform: uppercase; color: var(--acento); }
+header nav { display: flex; gap: 4px; flex-wrap: wrap; }
+header .espaco { flex: 1; }
+#estado { color: var(--fraco); font-size: 12px; }
+.vista { min-height: 0; display: grid; grid-template-columns: 230px 1fr 300px; }
+.vista[hidden] { display: none !important; }
+aside { background: var(--painel); overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+aside.esq { border-right: 1px solid var(--borda); }
+aside.dir { border-left: 1px solid var(--borda); }
+h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--fraco); }
+.grupo { display: flex; flex-direction: column; gap: 6px; }
+.linha { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.linha > label { color: var(--fraco); font-size: 12px; }
+.dica { color: var(--fraco); font-size: 11px; }
+.vazio { color: var(--fraco); font-size: 12px; padding: 30px; text-align: center; }
+/* Projeto */
+.vista-projeto { display: block; overflow-y: auto; padding: 16px; }
+.cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; max-width: 1100px; margin: 0 auto; }
+.cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.cartao h2 { margin: 0; font-size: 15px; }
+.cartao p { margin: 0; color: var(--fraco); }
+.campo { display: grid; grid-template-columns: 90px 1fr; gap: 6px; align-items: center; }
+.campo > label { color: var(--fraco); font-size: 12px; }
+.recentes button { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+.info-projeto { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; }
+.info-projeto dt { color: var(--fraco); }
+.info-projeto dd { margin: 0; word-break: break-all; }
+/* Pixel art */
+.ferramentas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ferramentas button { padding: 6px 2px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
+.ferramentas button .tecla { font: 10px var(--mono); color: var(--fraco); }
+.ferramentas button.ativo .tecla { color: var(--acento-t); }
+.ferramentas button.dir::after { content: 'D'; position: absolute; top: 1px; right: 3px; font: 9px var(--mono); color: var(--sel); }
+.centro { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0e0f13; }
+.centro canvas.trabalho { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+.rodape-centro { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 8px; align-items: center; background: #15171cdd; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 8px; font: 11px var(--mono); color: var(--fraco); pointer-events: none; }
+.grade-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+.grade-assets .asset { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; background: var(--bg); border: 1px solid var(--borda); border-radius: 5px; cursor: pointer; min-width: 0; }
+.grade-assets .asset:hover { border-color: var(--acento); }
+.grade-assets .asset canvas { width: 48px; height: 48px; image-rendering: pixelated; }
+.grade-assets .asset span { font-size: 10px; color: var(--fraco); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pastas { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.pastas button { text-align: left; font-size: 12px; padding: 4px 6px; background: transparent; border-color: transparent; }
+.pastas button:hover { background: var(--painel2); }
+.trilha { font-size: 11px; color: var(--fraco); word-break: break-all; }
+.trilha button { background: none; border: 0; padding: 0 2px; color: var(--sel); font-size: 11px; }
+.docs { display: flex; gap: 2px; padding: 4px 6px 0; background: var(--painel); border-bottom: 1px solid var(--borda); overflow-x: auto; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+.docs .doc { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px 6px 0 0; background: var(--painel2); border: 1px solid var(--borda); border-bottom: 0; cursor: pointer; white-space: nowrap; font-size: 12px; }
+.docs .doc.ativo { background: var(--bg); color: var(--acento); }
+.docs .doc .x { border: 0; background: transparent; padding: 0 2px; color: var(--fraco); }
+.docs .doc .sujo { width: 6px; height: 6px; border-radius: 50%; background: var(--acento); }
+.cores { display: flex; align-items: center; gap: 10px; }
+.cores .par { position: relative; width: 54px; height: 54px; }
+.cores .par button { position: absolute; width: 34px; height: 34px; border: 2px solid #fff; border-radius: 4px; padding: 0; box-shadow: 0 0 0 1px #000; }
+.cores .par .c1 { left: 0; top: 0; z-index: 1; }
+.cores .par .c2 { right: 0; bottom: 0; }
+.paleta { display: grid; grid-template-columns: repeat(auto-fill, 18px); gap: 2px; }
+.paleta button { width: 18px; height: 18px; padding: 0; border-radius: 3px; border: 1px solid #0006; }
+/* Interface */
+.vista-if { grid-template-columns: 260px 1fr 300px; }
+.if-meio { display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
+.if-barra { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--painel); border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+.if-barra .espaco { flex: 1; }
+.if-barra button.ativo { background: var(--acento); color: var(--acento-t); }
+.if-zoom { font: 12px var(--mono); min-width: 44px; text-align: center; }
+.abas-tela button { padding: 3px 8px; font-size: 12px; }
+.arvore-nos { background: var(--bg); border: 1px solid var(--borda); border-radius: 6px; padding: 4px; max-height: 46vh; min-height: 120px; overflow: auto; font-size: 12px; }
+.arvore-nos ul { list-style: none; margin: 0; padding-left: 12px; }
+.arvore-nos > ul { padding-left: 0; }
+.arvore-nos .no { display: flex; align-items: center; gap: 2px; border-radius: 4px; white-space: nowrap; }
+.arvore-nos .no:hover { background: var(--painel2); }
+.arvore-nos .no.sel { background: #1f3a5c; color: #fff; }
+.arvore-nos .no.mudado .rot::after { content: ' •'; color: var(--acento); }
+.arvore-nos .no.some { opacity: .45; }
+.arvore-nos .no button { background: none; border: 0; padding: 1px 3px; font-size: 11px; color: var(--fraco); }
+.arvore-nos .no .rot { flex: 1; cursor: pointer; padding: 2px 2px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px; }
+.arvore-nos .no .olho.fechado { opacity: .35; }
+.arvore-nos li.fechado > ul { display: none; }
+.estados { display: flex; flex-wrap: wrap; gap: 3px; }
+.estados button { padding: 3px 6px; font-size: 11px; }
+.if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
+.if-tela[hidden] { display: none; }
+.if-tela { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.if-tela small { color: var(--fraco); font-weight: 400; }
+.if-celular { border: 8px solid #000; border-radius: 22px; box-shadow: 0 0 0 2px #3a3f4d; overflow: hidden; background: #000; box-sizing: content-box; position: relative; }
+.if-celular iframe { border: 0; display: block; transform-origin: 0 0; background: #000; }
+.if-celular.editando { box-shadow: 0 0 0 2px var(--acento); }
+.if-modo { padding: 4px 8px; border-radius: 6px; background: var(--painel2); color: var(--fraco); font-size: 12px; }
+.if-modo.ativo { background: #3a2a10; color: var(--acento); }
+.if-sel { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.if-sel code { color: var(--sel); word-break: break-all; }
+.if-props { display: flex; flex-direction: column; gap: 6px; }
+.if-props .num { width: 62px; }
+.if-galeria { max-height: 320px; overflow-y: auto; background: var(--bg); border: 1px solid var(--borda); border-radius: 6px; padding: 6px; }
+.if-galeria h4 { margin: 6px 0 3px; font-size: 11px; color: var(--fraco); text-transform: uppercase; letter-spacing: .06em; }
+.if-grade { display: flex; flex-wrap: wrap; gap: 4px; }
+.if-grade button { padding: 3px; background: #2b303c; display: grid; place-items: center; min-width: 40px; min-height: 40px; }
+.if-grade button.ativo { box-shadow: inset 0 0 0 2px var(--acento); }
+.if-grade img { image-rendering: pixelated; width: 36px; height: 36px; object-fit: contain; }
+/* Dados */
+.vista-dados { grid-template-columns: 260px 1fr; }
+.lista-arquivos { display: flex; flex-direction: column; gap: 2px; }
+.lista-arquivos button { text-align: left; font-size: 12px; background: transparent; border-color: transparent; word-break: break-all; }
+.lista-arquivos button.ativo { background: var(--painel2); border-color: var(--acento); }
+.dados-centro { overflow: auto; padding: 14px; min-height: 0; }
+.arvore { font-size: 12px; }
+.arvore details { margin-left: 12px; border-left: 1px dashed var(--borda); padding-left: 8px; }
+.arvore summary { cursor: pointer; color: var(--fraco); padding: 2px 0; }
+.arvore .campo-dado { display: grid; grid-template-columns: minmax(90px, 220px) minmax(120px, 1fr); gap: 8px; align-items: center; margin: 2px 0 2px 12px; }
+.arvore .campo-dado > span { color: var(--fraco); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; }
+.arvore .campo-dado input[type=text] { width: 100%; }
+.arvore .escondido { display: none; }
+/* Janelas e avisos */
+.modal { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 20; padding: 16px; }
+.modal[hidden] { display: none !important; }
+.modal .caixa { width: min(980px, 100%); display: grid; grid-template-rows: auto 1fr auto; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+.modal .caixa .cab { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--borda); }
+.modal .caixa .pe { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--borda); flex-wrap: wrap; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--painel2); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 14px; z-index: 30; max-width: calc(100% - 32px); }
+.toast[hidden] { display: none !important; }
+@media (max-width: 900px) {
+  .vista, .vista-if, .vista-dados { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; overflow-y: auto; }
+  body { overflow: auto; }
+  aside { padding-left: 16px; padding-right: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Editor Pixel Art</h1>
+    <nav>
+      <button id="abaProjeto" class="ativo">Projeto</button>
+      <button id="abaPixel">Pixel art</button>
+      <button id="abaInterface">Interface</button>
+      <button id="abaDados">Dados</button>
+      <button disabled title="Chega numa próxima versão">Mapas (em breve)</button>
+    </nav>
+    <span class="espaco"></span>
+    <span id="estado">Nenhum projeto aberto</span>
+  </header>
+
+  <!-- ====================================================== PROJETO -->
+  <section class="vista vista-projeto" id="vistaProjeto">
+    <div class="cartoes">
+      <div class="cartao">
+        <h2>Abrir do GitHub</h2>
+        <p>Lê e grava direto no repositório do jogo. Cada vez que você salva vira um commit.</p>
+        <div class="campo"><label for="ghDono">Dono</label><input type="text" id="ghDono" placeholder="usuario" autocomplete="off"></div>
+        <div class="campo"><label for="ghRepo">Repositório</label><input type="text" id="ghRepo" placeholder="meu-jogo" autocomplete="off"></div>
+        <div class="campo"><label for="ghRamo">Ramo</label><input type="text" id="ghRamo" value="main" autocomplete="off"></div>
+        <div class="campo"><label for="ghToken">Token</label><input type="password" id="ghToken" placeholder="só para gravar (github_pat_…)" autocomplete="off"></div>
+        <label class="linha dica"><input type="checkbox" id="ghLembrar"> Lembrar o token neste navegador</label>
+        <div class="linha"><button class="primario" id="ghAbrir">Abrir repositório</button></div>
+        <span class="dica">Sem token dá para ver e testar (repositório público). Para gravar, crie um token com permissão <b>Contents: Read and write</b> só para o repositório do jogo (o README explica). O token fica apenas no seu navegador.</span>
+      </div>
+      <div class="cartao">
+        <h2>Abrir pasta do computador</h2>
+        <p>Edita os arquivos de uma pasta direto no disco (Chrome ou Edge no computador).</p>
+        <div class="linha"><button class="primario" id="pastaAbrir">Escolher pasta…</button></div>
+        <span class="dica" id="pastaAviso"></span>
+        <h3 style="margin-top:8px">Abertos antes</h3>
+        <div class="recentes" id="recentes"></div>
+      </div>
+      <div class="cartao" id="cartaoConfig" hidden>
+        <h2>Configuração do projeto</h2>
+        <dl class="info-projeto" id="infoProjeto"></dl>
+        <p>Fica no arquivo <code>editor.json</code> na raiz do jogo. Tudo é opcional.</p>
+        <div class="campo"><label for="cfgNome">Nome</label><input type="text" id="cfgNome"></div>
+        <div class="campo"><label for="cfgJogo">Jogo</label><input type="text" id="cfgJogo" placeholder="index.html ou https://…"></div>
+        <div class="campo"><label for="cfgArtes">Artes</label><input type="text" id="cfgArtes" placeholder="assets/ (vírgula separa)"></div>
+        <div class="campo"><label for="cfgPaineis">Painéis</label><input type="text" id="cfgPaineis" placeholder="assets/ui/ (vírgula separa)"></div>
+        <div class="campo"><label for="cfgInterface">Interface</label><input type="text" id="cfgInterface" placeholder="editor/interface.json"></div>
+        <div class="campo"><label for="cfgDados">Dados</label><input type="text" id="cfgDados" placeholder="data/ (vírgula separa)"></div>
+        <div class="linha"><button class="primario" id="cfgSalvar">Salvar editor.json</button><button id="cfgRecarregar">Recarregar arquivos</button></div>
+        <span class="dica"><b>Jogo</b>: um HTML do projeto (roda dentro do editor) ou o endereço do jogo publicado, que precisa ter a <code>ponte.js</code>. <b>Painéis</b>: pastas com imagens para usar de moldura na interface.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================== PIXEL ART -->
+  <section class="vista" id="vistaPixel" hidden>
+    <aside class="esq">
+      <div class="grupo">
+        <h3>Ferramentas</h3>
+        <div class="ferramentas" id="ferrPixel"></div>
+        <span class="dica">Clique com o esquerdo numa ferramenta para o botão esquerdo do mouse; com o direito, para o botão direito.</span>
+      </div>
+      <div class="grupo" id="opcoesPixel"></div>
+      <div class="grupo">
+        <h3>Cores</h3>
+        <div class="cores">
+          <div class="par"><button class="c1" id="cor1" aria-label="Cor do botão esquerdo"></button><button class="c2" id="cor2" aria-label="Cor do botão direito"></button></div>
+          <div class="grupo" style="gap:4px">
+            <div class="linha"><input type="color" id="seletorCor" aria-label="Escolher cor"><button id="trocaCores" title="Trocar (X)">⇄</button></div>
+            <div class="linha"><label for="alfaCor">Alfa</label><input type="range" id="alfaCor" min="0" max="255" value="255" style="width:90px"></div>
+          </div>
+        </div>
+        <h3 style="margin-top:6px">Cores da arte</h3>
+        <div class="paleta" id="paletaArte"></div>
+      </div>
+      <div class="grupo">
+        <h3>Imagem</h3>
+        <div class="linha"><button id="pxEspelharH">Espelhar ↔</button><button id="pxEspelharV">Espelhar ↕</button><button id="pxGirar">Girar 90°</button></div>
+        <div class="linha"><label>Tela</label><input type="number" id="pxLarg" min="1" max="2048" style="width:58px" aria-label="Largura"> × <input type="number" id="pxAlt" min="1" max="2048" style="width:58px" aria-label="Altura"></div>
+        <div class="linha"><select id="pxAncora" aria-label="Âncora"><option value="0,0">Âncora: topo-esq.</option><option value="0.5,0.5">Âncora: centro</option><option value="0.5,1">Âncora: base</option><option value="0,1">Âncora: base-esq.</option></select><button id="pxTela">Mudar tela</button></div>
+        <div class="linha"><button id="pxEscalar">Redimensionar arte…</button></div>
+      </div>
+    </aside>
+    <div class="centro">
+      <div class="docs" id="docs"></div>
+      <canvas class="trabalho" id="cvPixel" aria-label="Área de pintura"></canvas>
+      <div class="rodape-centro" id="rodapePixel"></div>
+      <div class="vazio" id="semDoc" style="position:absolute;inset:40px 0 0">Escolha uma arte na lista à direita, ou crie uma nova.</div>
+    </div>
+    <aside class="dir">
+      <div class="grupo">
+        <h3>Visualização</h3>
+        <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
+      </div>
+      <div class="grupo">
+        <div class="linha"><button class="primario" id="pxSalvar">Salvar</button><button id="pxSalvarComo">Salvar como…</button><button id="pxNova">Nova</button></div>
+        <span class="dica" id="pxInfoSalvo"></span>
+      </div>
+      <div class="grupo">
+        <h3>Artes do projeto</h3>
+        <input type="text" id="buscaArtes" placeholder="Buscar arte…" aria-label="Buscar arte">
+        <div class="trilha" id="trilhaArtes"></div>
+        <div id="listaArtes"></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ====================================================== INTERFACE -->
+  <section class="vista vista-if" id="vistaInterface" hidden>
+    <aside class="esq">
+      <div class="grupo">
+        <h3>Interface do jogo</h3>
+        <span class="if-modo" id="ifModo"></span>
+        <div class="linha"><button class="primario" id="ifEditar">Editar interface</button><button id="ifParar" hidden>Voltar a jogar</button></div>
+        <div class="linha"><button id="ifDesfazer" title="Desfazer (Ctrl+Z)" disabled>↶ Desfazer</button><button id="ifRefazer" title="Refazer (Ctrl+Y)" disabled>↷ Refazer</button></div>
+        <div class="linha"><button class="primario" id="ifSalvar" disabled>Salvar no projeto</button><button id="ifDescartar" disabled>Descartar</button></div>
+        <span class="dica" id="ifConta"></span>
+      </div>
+      <div class="grupo arvore-grupo" id="ifArvoreGrupo">
+        <h3>Nós da tela</h3>
+        <div class="linha abas-tela"><button id="ifArvRetrato" class="ativo">Em pé</button><button id="ifArvPaisagem">Deitado</button><input type="text" id="ifBuscaNo" placeholder="Buscar…" aria-label="Buscar nó" style="flex:1;width:60px"></div>
+        <div class="arvore-nos" id="ifArvore"><p class="dica">Aperte “Editar interface” para ver os elementos da tela, quem é mãe e quem é filho.</p></div>
+        <span class="dica">Clique num nó para escolher. Mover a mãe leva os filhos junto. 👁 esconde.</span>
+      </div>
+      <div class="grupo">
+        <h3>Jogo</h3>
+        <div class="linha"><input type="text" id="ifEndereco" placeholder="index.html ou https://…" style="flex:1"><button id="ifCarregar">Carregar</button></div>
+        <div class="linha"><button id="ifRecarregar">Recarregar</button><button id="ifTudo" class="perigo">Tudo ao original</button></div>
+        <span class="dica" id="ifAvisoJogo"></span>
+      </div>
+    </aside>
+    <div class="if-meio">
+      <div class="if-barra">
+        <span class="dica">Zoom</span><button id="ifZoomMenos" title="Diminuir (Ctrl + roda)">−</button><span id="ifZoomTxt" class="if-zoom">100%</span><button id="ifZoomMais" title="Aumentar (Ctrl + roda)">+</button><button id="ifZoomAjustar">Caber</button>
+        <span class="espaco"></span>
+        <span class="dica">Mostrar</span><button id="ifVerAmbas" class="ativo">Os dois</button><button id="ifVerRetrato">Em pé</button><button id="ifVerPaisagem">Deitado</button>
+      </div>
+      <div class="if-telas" id="ifTelas"><p class="vazio">Abra um projeto com um jogo (aba Projeto).</p></div>
+    </div>
+    <aside class="dir">
+      <div class="grupo">
+        <h3>Selecionado</h3>
+        <div class="if-sel" id="ifSel"><span class="dica">Nada. No modo editar, clique num elemento do jogo ou num nó da árvore.</span></div>
+      </div>
+      <div class="if-props" id="ifProps" hidden>
+        <div class="grupo">
+          <div class="linha"><button id="ifPai" title="Escolhe a mãe deste elemento">↑ Mãe</button><button id="ifOriginal" title="Tira tudo o que você mudou neste elemento">Original do jogo</button><button id="ifComoSalvo" title="Volta como estava no último salvo">Como estava salvo</button></div>
+        </div>
+        <div class="grupo">
+          <h3>Posição e tamanho</h3>
+          <div class="linha"><label>X <input type="number" class="num" id="ifDx"></label><label>Y <input type="number" class="num" id="ifDy"></label><label>Tam. <input type="number" class="num" id="ifEsc" step="0.05" min="0.3" max="3"></label></div>
+          <label class="linha dica"><input type="checkbox" id="ifOculto"> Esconder</label>
+        </div>
+        <div class="grupo">
+          <h3>Escrita</h3>
+          <div class="linha"><label style="flex:1">Texto <input type="text" id="ifTexto" style="width:100%" placeholder="(o do jogo)"></label></div>
+          <div class="linha"><label>Letra <input type="number" class="num" id="ifFonte" min="4" max="200"> px</label><button id="ifFontePadrao">padrão</button></div>
+        </div>
+        <div class="grupo">
+          <h3>Aparência</h3>
+          <div class="estados" id="ifEstados">
+            <button data-estado="" class="ativo">Normal</button><button data-estado="hover">Mouse em cima</button><button data-estado="ativo">Apertado</button><button data-estado="desativado">Desativado</button><button data-estado="foco">Selecionado</button>
+          </div>
+          <span class="dica" id="ifEstadoDica">Como fica normalmente.</span>
+          <div class="linha"><label>Cor da escrita <input type="color" id="ifCor"></label><button id="ifCorPadrao">padrão</button></div>
+          <div class="linha"><label>Cor de fundo <input type="color" id="ifFundo"></label><button id="ifFundoPadrao">padrão</button></div>
+          <div class="linha"><span>Painel: <b id="ifPainelAtual">padrão</b></span><button id="ifTrocarPainel">Trocar</button></div>
+          <div class="linha" id="ifCorteLinha" hidden><label>Borda <input type="number" class="num" id="ifCorte" min="0" max="64"></label><span class="dica">pixels do canto que não esticam</span></div>
+          <div class="if-galeria" id="ifGaleria" hidden></div>
+        </div>
+      </div>
+      <span class="dica">Arraste com o mouse. Setas: 1 px (Shift: 10 px). <b>+</b> e <b>−</b>: tamanho. Delete: original. Esc: soltar. Ctrl+Z / Ctrl+Y: desfazer e refazer. Ctrl + roda: zoom. Em pé e deitado são separados.</span>
+    </aside>
+  </section>
+
+  <!-- ====================================================== DADOS -->
+  <section class="vista vista-dados" id="vistaDados" hidden>
+    <aside class="esq">
+      <div class="grupo">
+        <h3>Arquivos de dados</h3>
+        <input type="text" id="buscaDados" placeholder="Buscar arquivo…" aria-label="Buscar arquivo">
+        <div class="lista-arquivos" id="listaDados"></div>
+      </div>
+    </aside>
+    <div class="dados-centro">
+      <div class="linha" style="margin-bottom:10px"><b id="dadosNome" style="flex:1"></b><input type="text" id="filtroCampos" placeholder="Filtrar campos…" aria-label="Filtrar campos"><button class="primario" id="dadosSalvar" disabled>Salvar</button></div>
+      <div class="arvore" id="arvoreDados"><p class="vazio">Escolha um arquivo .json à esquerda: nomes, textos, números e opções do jogo aparecem aqui para editar.</p></div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="modalEscala" hidden><div class="caixa" style="width:min(380px,100%)"><div class="cab"><b>Redimensionar arte</b></div><div class="grupo" style="padding:12px"><div class="linha"><label for="escLarg">Largura</label><input type="number" id="escLarg" min="1" max="2048" style="width:70px"><label for="escAlt">Altura</label><input type="number" id="escAlt" min="1" max="2048" style="width:70px"></div><label class="linha"><input type="checkbox" id="escProp" checked> Manter as proporções</label><span class="dica">Vizinho mais próximo: os pixels não borram.</span></div><div class="pe"><span style="flex:1"></span><button id="escCancelar">Cancelar</button><button class="primario" id="escOk">Redimensionar</button></div></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
