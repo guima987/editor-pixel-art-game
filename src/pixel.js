@@ -3,12 +3,14 @@
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
 import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto } from './util.js';
 import { ligarPrevia, abrirPrevia } from './previa.js';
+import { registrar } from './comandos.js';
 import { icone } from './icones.js';
 
 let projeto = null;
 const px = {
   docs: [], ativo: null, esq: 'lapis', dir: 'borracha', cor: [[63, 40, 50, 255], [255, 255, 255, 0]], corEditada: 0,
   tamanho: 1, preenchido: false, selModo: 1, fundo: '#2b3040', grade: 0.35, clip: null, arr: null, pan: null, mouse: { x: -1, y: -1 },
+  perfeito: true, sim: { h: false, v: false }, ladrilho: false, gradeTam: 16, ultimo: null,
 };
 const cvX = $('cvPixel'), ctxX = cvX.getContext('2d');
 const FERR_PIXEL = [
@@ -36,7 +38,40 @@ function voltarPx(d, de, para) {
   atualizarCv(d); atualizarPaleta(); d.sujo = true; montarDocs(); montarOpcoesPixel();
 }
 const pegar = (d, x, y) => { const i = (y * d.w + x) * 4; return [d.dados[i], d.dados[i + 1], d.dados[i + 2], d.dados[i + 3]]; };
+// Modo ladrilho: o que passa da borda volta pelo outro lado (para chão e parede que emendam).
+const dobra = (d, x, y) => (px.ladrilho ? [((x % d.w) + d.w) % d.w, ((y % d.h) + d.h) % d.h] : [x, y]);
+// Espelho: o mesmo ponto do outro lado do eixo (no meio da arte).
+function pontosSim(d, x, y) {
+  const out = [[x, y]], mx = d.w - 1 - x, my = d.h - 1 - y;
+  if (px.sim.h) out.push([mx, y]);
+  if (px.sim.v) out.push([x, my]);
+  if (px.sim.h && px.sim.v) out.push([mx, my]);
+  return out;
+}
+const pintarSim = (d, x, y, c) => { for (const [a, b] of pontosSim(d, x, y)) pintarPx(d, a, b, c); };
+const carimboSim = (d, x, y, c, tam) => { for (const [a, b] of pontosSim(d, x, y)) carimboPx(d, a, b, c, tam, true); };
+// Lápis pixel-perfect: quando três pixels seguidos fazem um "L", o do canto volta à cor de antes.
+function lapisPonto(d, a, x, y, cor) {
+  const ult = a.pts[a.pts.length - 1];
+  if (ult && ult[0] === x && ult[1] === y) return;
+  for (const [sx, sy] of pontosSim(d, x, y)) {
+    const [wx, wy] = dobra(d, sx, sy), k = wy * d.w + wx;
+    if (wx >= 0 && wy >= 0 && wx < d.w && wy < d.h && !a.orig.has(k)) a.orig.set(k, pegar(d, wx, wy));
+    pintarPx(d, sx, sy, cor);
+  }
+  a.pts.push([x, y]);
+  if (!px.perfeito || a.pts.length < 3) return;
+  const [c, b, n] = a.pts.slice(-3);
+  const canto = (b[0] === c[0] || b[1] === c[1]) && (b[0] === n[0] || b[1] === n[1]) && Math.abs(c[0] - n[0]) === 1 && Math.abs(c[1] - n[1]) === 1;
+  if (!canto) return;
+  for (const [sx, sy] of pontosSim(d, b[0], b[1])) {
+    const [wx, wy] = dobra(d, sx, sy), o = a.orig.get(wy * d.w + wx);
+    if (o) { const i = (wy * d.w + wx) * 4; d.dados[i] = o[0]; d.dados[i + 1] = o[1]; d.dados[i + 2] = o[2]; d.dados[i + 3] = o[3]; }
+  }
+  a.pts.splice(-2, 1);
+}
 function pintarPx(d, x, y, c) {
+  [x, y] = dobra(d, x, y);
   if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
   if (d.sel && !d.sel.mask[y * d.w + x]) return; // com seleção, só pinta dentro dela
   const i = (y * d.w + x) * 4; d.dados[i] = c[0]; d.dados[i + 1] = c[1]; d.dados[i + 2] = c[2]; d.dados[i + 3] = c[3];
@@ -228,6 +263,12 @@ function montarOpcoesPixel() {
   const usa = (...f) => f.includes(px.esq) || f.includes(px.dir);
   const linha = (html) => { const d = document.createElement('div'); d.className = 'linha'; d.innerHTML = html; el.append(d); return d; };
   if (usa('pincel', 'borracha')) { const d = linha(`<label for="optPxTam">Tamanho</label><input type="range" id="optPxTam" min="1" max="16" value="${px.tamanho}"><span>${px.tamanho}</span>`); d.querySelector('input').oninput = (e) => { px.tamanho = +e.target.value; d.querySelector('span').textContent = px.tamanho; }; }
+  if (usa('lapis')) { const d = linha(`<label title="Tira os degraus duplos das linhas feitas à mão"><input type="checkbox" ${px.perfeito ? 'checked' : ''}> Pixel-perfect</label>`); d.querySelector('input').onchange = (e) => { px.perfeito = e.target.checked; }; }
+  if (usa('lapis', 'pincel', 'borracha', 'linha', 'retangulo', 'elipse', 'triangulo', 'balde')) {
+    const d = linha(`<span class="dica">Espelho</span><button data-s="h" class="${px.sim.h ? 'ativo' : ''}" title="Pinta também do outro lado (esquerda ↔ direita)">↔</button><button data-s="v" class="${px.sim.v ? 'ativo' : ''}" title="Pinta também em cima ↕ embaixo">↕</button>`);
+    d.querySelectorAll('button').forEach((b) => { b.onclick = () => { px.sim[b.dataset.s] = !px.sim[b.dataset.s]; montarOpcoesPixel(); }; });
+  }
+  if (usa('lapis', 'pincel', 'borracha')) linha('<span class="dica">Shift+clique: linha reta desde o último ponto · Alt: pega a cor · [ e ]: tamanho</span>');
   if (usa('retangulo', 'elipse', 'triangulo')) { const d = linha(`<label><input type="checkbox" id="optPxCheio" ${px.preenchido ? 'checked' : ''}> Preenchido</label>`); d.querySelector('input').onchange = (e) => { px.preenchido = e.target.checked; }; }
   if (usa('distorcer')) linha('<span class="dica">Arraste os cantos (quadrados) ou o meio de uma aresta. Enter aplica; Esc desfaz.</span>');
   if (usa('mover')) linha('<span class="dica">Arraste a seleção. Ctrl+V cola como camada solta: arraste e aperte Enter (ou clique fora) para fixar.</span>');
@@ -256,6 +297,11 @@ function quadroPixel() {
   g.setTransform(z, 0, 0, z, -Math.round(d.cam.x * z), -Math.round(d.cam.y * z)); g.imageSmoothingEnabled = false;
   g.fillStyle = px.fundo; g.fillRect(0, 0, d.w, d.h);
   g.drawImage(d.cv, 0, 0);
+  if (px.ladrilho) { // a arte repetida em volta, um pouco apagada
+    for (const [ox, oy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) { g.fillStyle = px.fundo; g.fillRect(ox * d.w, oy * d.h, d.w, d.h); g.drawImage(d.cv, ox * d.w, oy * d.h); }
+    g.fillStyle = 'rgba(14,15,19,0.35)';
+    g.fillRect(-d.w, -d.h, d.w * 3, d.h); g.fillRect(-d.w, d.h, d.w * 3, d.h); g.fillRect(-d.w, 0, d.w, d.h); g.fillRect(d.w, 0, d.w, d.h);
+  }
   const p1 = 1 / d.cam.z;
   if (d.flut) {
     const img = d.quad ? distorcida(d.flut, d.quad) : d.flut, [c, cg] = canvasDe(img.w, img.h);
@@ -265,13 +311,14 @@ function quadroPixel() {
     else { g.strokeRect(img.x, img.y, img.w, img.h); g.setLineDash([]); }
   }
   // Prévia da forma sendo desenhada
-  if (px.arr?.previa) { const c = px.cor[px.arr.botao]; g.fillStyle = c[3] ? `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0.35, c[3] / 255)})` : 'rgba(255,255,255,0.4)'; for (const [x, y] of px.arr.previa) g.fillRect(x, y, 1, 1); }
+  if (px.arr?.previa) { const c = px.cor[px.arr.botao]; g.fillStyle = c[3] ? `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0.35, c[3] / 255)})` : 'rgba(255,255,255,0.4)'; for (const [x0, y0] of px.arr.previa) for (const [x, y] of (px.arr.f.startsWith('sel') ? [[x0, y0]] : pontosSim(d, x0, y0))) g.fillRect(x, y, 1, 1); }
   // Grade
   if (px.grade > 0 && d.cam.z >= 4) {
     g.strokeStyle = `rgba(255,255,255,${px.grade * 0.5})`; g.lineWidth = p1; g.beginPath();
     for (let x = 0; x <= d.w; x++) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y++) { g.moveTo(0, y); g.lineTo(d.w, y); }
     g.stroke();
-    if (d.w > 16 || d.h > 16) { g.strokeStyle = `rgba(242,179,61,${px.grade * 0.6})`; g.beginPath(); for (let x = 0; x <= d.w; x += 16) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += 16) { g.moveTo(0, y); g.lineTo(d.w, y); } g.stroke(); }
+    const G = px.gradeTam;
+    if (G && (d.w > G || d.h > G)) { g.strokeStyle = `rgba(242,179,61,${px.grade * 0.6})`; g.beginPath(); for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); } g.stroke(); }
   }
   // Seleção (formigas)
   if (d.sel) {
@@ -286,6 +333,19 @@ function quadroPixel() {
     }
     g.stroke(); g.setLineDash([]);
   }
+  // Eixos do espelho e guias
+  if (px.sim.h || px.sim.v) {
+    g.strokeStyle = 'rgba(229,83,75,0.9)'; g.lineWidth = p1; g.setLineDash([4 * p1, 3 * p1]); g.beginPath();
+    if (px.sim.h) { g.moveTo(d.w / 2, -2); g.lineTo(d.w / 2, d.h + 2); }
+    if (px.sim.v) { g.moveTo(-2, d.h / 2); g.lineTo(d.w + 2, d.h / 2); }
+    g.stroke(); g.setLineDash([]);
+  }
+  if (d.guias) {
+    g.strokeStyle = 'rgba(74,163,255,0.9)'; g.lineWidth = p1; g.beginPath();
+    for (const x of d.guias.v) { g.moveTo(x, -1e4); g.lineTo(x, 1e4); }
+    for (const y of d.guias.h) { g.moveTo(-1e4, y); g.lineTo(1e4, y); }
+    g.stroke();
+  }
   g.strokeStyle = 'rgba(242,179,61,0.5)'; g.lineWidth = p1; g.strokeRect(0, 0, d.w, d.h);
   if (px.mouse.x >= 0 && px.mouse.x < d.w && px.mouse.y >= 0 && px.mouse.y < d.h) { g.strokeStyle = 'rgba(255,255,255,0.8)'; g.strokeRect(px.mouse.x, px.mouse.y, 1, 1); }
   const c = px.mouse.x >= 0 && px.mouse.x < d.w && px.mouse.y >= 0 && px.mouse.y < d.h ? pegar(d, px.mouse.x, px.mouse.y) : null;
@@ -299,8 +359,18 @@ cvX.addEventListener('contextmenu', (e) => e.preventDefault());
 cvX.addEventListener('pointerdown', (e) => {
   const d = docAtivo(); if (!d) return;
   cvX.setPointerCapture(e.pointerId);
-  if (e.button === 1 || (e.button === 0 && espacoApertado)) { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; e.preventDefault(); return; }
   const botao = e.button === 2 ? 1 : 0, f = botao ? px.dir : px.esq, p = noPx(e, d), cor = px.cor[botao];
+  // Guias: com Mover tela (H) ou Espaço, arraste uma guia (para fora da arte apaga).
+  if ((f === 'mao' || espacoApertado) && e.button === 0 && d.guias) {
+    const perto = (v, w) => Math.abs(v - w) * d.cam.z < 5;
+    const gv = d.guias.v.findIndex((x) => perto(p.fx, x)), gh = gv < 0 ? d.guias.h.findIndex((y) => perto(p.fy, y)) : -1;
+    if (gv >= 0 || gh >= 0) { px.arr = { f: 'guia', eixo: gv >= 0 ? 'v' : 'h', i: gv >= 0 ? gv : gh }; return; }
+  }
+  if (e.button === 1 || (e.button === 0 && espacoApertado)) { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; e.preventDefault(); return; }
+  // Alt segurado: conta-gotas na hora, sem trocar de ferramenta.
+  if (e.altKey && !temCtrl(e) && !['selRet', 'selCirc', 'selPixel', 'mover', 'distorcer', 'mao'].includes(f)) {
+    const [wx, wy] = dobra(d, p.x, p.y); definirCor(botao, pegar(d, clamp(wx, 0, d.w - 1), clamp(wy, 0, d.h - 1))); return;
+  }
   if (f === 'mao') { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; return; }
   if (f === 'conta') {
     const c = pegar(d, clamp(p.x, 0, d.w - 1), clamp(p.y, 0, d.h - 1)); definirCor(botao, c);
@@ -324,9 +394,16 @@ cvX.addEventListener('pointerdown', (e) => {
     marcarPixelSel(d, p.x, p.y, v); px.arr = { f: 'selPixel', botao, v, ux: p.x, uy: p.y }; return;
   }
   guardarPx(d);
-  if (f === 'lapis') { pintarPx(d, p.x, p.y, cor); px.arr = { f, botao, ux: p.x, uy: p.y }; }
-  else if (f === 'pincel' || f === 'borracha') { const c = f === 'borracha' ? [0, 0, 0, 0] : cor; carimboPx(d, p.x, p.y, c, px.tamanho, true); px.arr = { f, botao, ux: p.x, uy: p.y, c }; }
-  else if (f === 'balde') balde(d, p.x, p.y, cor);
+  // Shift+clique: linha reta desde o último ponto pintado.
+  const ini = e.shiftKey && px.ultimo && px.ultimo.doc === d.id ? px.ultimo : null;
+  if (f === 'lapis') {
+    px.arr = { f, botao, ux: p.x, uy: p.y, pts: [], orig: new Map() };
+    if (ini) for (const [x, y] of linhaPts(ini.x, ini.y, p.x, p.y)) lapisPonto(d, px.arr, x, y, cor); else lapisPonto(d, px.arr, p.x, p.y, cor);
+  } else if (f === 'pincel' || f === 'borracha') {
+    const c = f === 'borracha' ? [0, 0, 0, 0] : cor;
+    if (ini) for (const [x, y] of linhaPts(ini.x, ini.y, p.x, p.y)) carimboSim(d, x, y, c, px.tamanho); else carimboSim(d, p.x, p.y, c, px.tamanho);
+    px.arr = { f, botao, ux: p.x, uy: p.y, c };
+  } else if (f === 'balde') { for (const [x, y] of pontosSim(d, p.x, p.y)) { const [wx, wy] = dobra(d, x, y); balde(d, wx, wy, cor); } }
   else if (f === 'trocar') trocarCor(d, p.x, p.y, cor);
   else if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(f)) px.arr = { f, botao, x0: p.x, y0: p.y, previa: [[p.x, p.y]] };
   atualizarCv(d);
@@ -337,8 +414,9 @@ cvX.addEventListener('pointermove', (e) => {
   const p = noPx(e, d); px.mouse = { x: p.x, y: p.y };
   const a = px.arr; if (!a) return;
   const cor = px.cor[a.botao];
-  if (a.f === 'lapis') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) pintarPx(d, x, y, cor); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
-  else if (a.f === 'pincel' || a.f === 'borracha') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) carimboPx(d, x, y, a.c, px.tamanho, true); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
+  if (a.f === 'guia') { d.guias[a.eixo][a.i] = Math.round(a.eixo === 'v' ? p.fx : p.fy); return; }
+  if (a.f === 'lapis') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y).slice(1)) lapisPonto(d, a, x, y, cor); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
+  else if (a.f === 'pincel' || a.f === 'borracha') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) carimboSim(d, x, y, a.c, px.tamanho); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
   else if (a.f === 'linha') a.previa = linhaPts(a.x0, a.y0, p.x, p.y);
   else if (a.f === 'retangulo') a.previa = retPts(a.x0, a.y0, p.x, p.y, px.preenchido);
   else if (a.f === 'elipse') a.previa = elipsePts(a.x0, a.y0, p.x, p.y, px.preenchido);
@@ -359,8 +437,10 @@ cvX.addEventListener('pointerup', (e) => {
   if (px.pan) { px.pan = null; return; }
   const a = px.arr; px.arr = null; if (!a) return;
   const p = noPx(e, d), cor = px.cor[a.botao];
+  if (a.f === 'guia') { const v = d.guias[a.eixo][a.i], lim = a.eixo === 'v' ? d.w : d.h; if (v < 0 || v > lim) d.guias[a.eixo].splice(a.i, 1); return; }
+  if (['lapis', 'pincel', 'borracha'].includes(a.f)) px.ultimo = { doc: d.id, x: a.ux, y: a.uy };
   if (a.f === 'selPixel') { if (!a.v) ajustarCaixaSel(d); return; }
-  if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(a.f)) { for (const [x, y] of a.previa) pintarPx(d, x, y, cor); atualizarCv(d); atualizarPaleta(); }
+  if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(a.f)) { for (const [x, y] of a.previa) pintarSim(d, x, y, cor); atualizarCv(d); atualizarPaleta(); }
   else if (a.f === 'selRet' || a.f === 'selCirc') {
     if (a.x0 === p.x && a.y0 === p.y) { d.sel = null; return; }
     const pts = a.f === 'selRet' ? retPts(a.x0, a.y0, p.x, p.y, true) : elipsePts(a.x0, a.y0, p.x, p.y, true);
@@ -605,6 +685,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape') { if (d.flut) voltarPx(d, d.desfazer, d.refazer); else d.sel = null; return; }
   if (k === 'delete' || k === 'backspace') { if (d.sel) { guardarPx(d); recortarSel(d, true); atualizarCv(d); } return; }
   if (k === 'x' && !ctrl) { $('trocaCores').click(); return; }
+  if (e.key === '[' || e.key === ']') { px.tamanho = clamp(px.tamanho + (e.key === ']' ? 1 : -1), 1, 16); montarOpcoesPixel(); toast(`Tamanho do pincel: ${px.tamanho}`); return; }
   if (!ctrl) { const f = FERR_PIXEL.find(([, , t]) => t.toLowerCase() === k); if (f) trocarFerramentaPixel(f[0], 0); }
 });
 
@@ -617,3 +698,33 @@ export function iniciarPixel() {
 }
 export function definirProjetoPixel(p) { projeto = p; window.dispatchEvent(new CustomEvent('projeto-pixel', { detail: p })); pasta = ''; miniaturas.clear(); montarListaArtes(); lerNotas().then(mostrarNota); }
 export const artesNaoSalvas = () => px.docs.some((d) => d.sujo);
+
+// --- visualização: grade grande, modo ladrilho, guias
+$('pxGradeTam').onchange = (e) => { px.gradeTam = +e.target.value; };
+$('pxLadrilho').onchange = (e) => { px.ladrilho = e.target.checked; };
+function novaGuia(eixo) { const d = docAtivo(); if (!d) return; d.guias ||= { v: [], h: [] }; d.guias[eixo].push(Math.round((eixo === 'v' ? d.w : d.h) / 2)); toast('Guia nova no meio. Arraste com Mover tela (H) ou segurando Espaço; para fora da arte apaga.'); }
+$('pxGuiaV').onclick = () => novaGuia('v');
+$('pxGuiaH').onclick = () => novaGuia('h');
+$('pxGuiasLimpar').onclick = () => { const d = docAtivo(); if (d) d.guias = { v: [], h: [] }; };
+
+// --- comandos (Ctrl+K)
+const naPixel = () => !$('vistaPixel').hidden;
+const comDoc = () => naPixel() && !!docAtivo();
+registrar([
+  ...FERR_PIXEL.map(([id, nome, t]) => ({ id: 'px.f.' + id, grupo: 'Pixel art', nome: `Ferramenta: ${nome}`, tecla: t, quando: naPixel, fazer: () => trocarFerramentaPixel(id, 0) })),
+  { id: 'px.salvar', grupo: 'Pixel art', nome: 'Salvar arte', tecla: 'Ctrl+S', quando: comDoc, fazer: () => salvarArte() },
+  { id: 'px.salvarComo', grupo: 'Pixel art', nome: 'Salvar como…', tecla: 'Ctrl+Shift+S', quando: comDoc, fazer: () => salvarArte(true) },
+  { id: 'px.nova', grupo: 'Pixel art', nome: 'Nova arte…', quando: naPixel, fazer: () => abrirModalNova() },
+  { id: 'px.previa', grupo: 'Pixel art', nome: 'Prévia ao vivo', quando: naPixel, fazer: () => abrirPrevia() },
+  { id: 'px.perfeito', grupo: 'Pixel art', nome: 'Ligar/desligar pixel-perfect no lápis', quando: naPixel, fazer: () => { px.perfeito = !px.perfeito; montarOpcoesPixel(); toast(`Pixel-perfect ${px.perfeito ? 'ligado' : 'desligado'}`); } },
+  { id: 'px.simH', grupo: 'Pixel art', nome: 'Espelho esquerda ↔ direita', quando: naPixel, fazer: () => { px.sim.h = !px.sim.h; montarOpcoesPixel(); } },
+  { id: 'px.simV', grupo: 'Pixel art', nome: 'Espelho cima ↕ baixo', quando: naPixel, fazer: () => { px.sim.v = !px.sim.v; montarOpcoesPixel(); } },
+  { id: 'px.ladrilho', grupo: 'Pixel art', nome: 'Modo ladrilho (3×3)', quando: naPixel, fazer: () => { px.ladrilho = !px.ladrilho; $('pxLadrilho').checked = px.ladrilho; } },
+  { id: 'px.guiaV', grupo: 'Pixel art', nome: 'Nova guia vertical', quando: comDoc, fazer: () => novaGuia('v') },
+  { id: 'px.guiaH', grupo: 'Pixel art', nome: 'Nova guia horizontal', quando: comDoc, fazer: () => novaGuia('h') },
+  { id: 'px.espelharH', grupo: 'Pixel art', nome: 'Espelhar a arte ↔', quando: comDoc, fazer: () => $('pxEspelharH').click() },
+  { id: 'px.espelharV', grupo: 'Pixel art', nome: 'Espelhar a arte ↕', quando: comDoc, fazer: () => $('pxEspelharV').click() },
+  { id: 'px.girar', grupo: 'Pixel art', nome: 'Girar 90°', quando: comDoc, fazer: () => $('pxGirar').click() },
+  { id: 'px.escalar', grupo: 'Pixel art', nome: 'Redimensionar arte…', quando: comDoc, fazer: () => $('pxEscalar').click() },
+  { id: 'px.trocaCores', grupo: 'Pixel art', nome: 'Trocar as duas cores', tecla: 'X', quando: naPixel, fazer: () => $('trocaCores').click() },
+]);

@@ -27,6 +27,25 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
   vermelho), marcadores (inimigos, pontos de início) e propriedades livres. Peças com nome vêm da biblioteca do
   jogo; qualquer pedaço de qualquer PNG também vira ladrilho ou objeto. Desfazer, duplicar, zoom e encaixe na grade.
 
+## Atalhos
+
+| Onde | Atalho | O quê |
+| --- | --- | --- |
+| Todas | Ctrl+K | Paleta de comandos: busca e roda qualquer comando |
+| Todas | Alt+1 … Alt+5 | Troca de aba |
+| Pixel art | P B E L R O Y G K I M J U V D H | Ferramentas |
+| Pixel art | [ e ] | Tamanho do pincel |
+| Pixel art | Alt segurado | Conta-gotas na hora |
+| Pixel art | Shift+clique | Linha reta desde o último ponto |
+| Pixel art | Ctrl+clique | Seleciona pixel por pixel |
+| Mapas | V B E O G R C M F U H | Ferramentas (F balde, U retângulo) |
+| Mapas | X / Y / Z | Espelha ↔ / ↕ / gira 90° (escolhidos ou o pincel) |
+| Mapas | Shift+clique, arrastar no vazio | Escolher vários |
+| Mapas | Ctrl+Enter | Testar no jogo |
+| Interface | Shift+clique | Escolher vários (alinhar e mover juntos) |
+| Interface | Alt ao arrastar | Solta as guias magnéticas |
+| Todas | Ctrl+Z / Ctrl+Y, Ctrl+S | Desfazer, refazer, salvar |
+
 ## Usar
 
 1. Publique este repositório no GitHub Pages: **Settings → Pages → Build and deployment → Source: Deploy from a branch**,

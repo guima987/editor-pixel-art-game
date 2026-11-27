@@ -4,27 +4,27 @@ Ferramentas escolhidas na entrevista de 27/11/2026, a partir do que editores con
 (pixel art), Tiled, LDtk e o TileMap do Godot (mapas), e os Control/Theme/StyleBox do Godot e o Figma (interface).
 Feito primeiro para computador (mouse e teclado). Ordem: um pouco de cada aba em cada rodada.
 
-## Rodada 1 — o que mais ajuda no dia a dia
+## Rodada 1 — o que mais ajuda no dia a dia (feita)
 **Pixel art**
-- [ ] Pixel-perfect no lápis (tira os degraus duplos das linhas à mão)
-- [ ] Espelho/simetria (eixo vertical, horizontal ou os dois)
-- [ ] Modo ladrilho (arte repetida 3×3 enquanto pinta)
-- [ ] Grade com tamanho escolhido e guias arrastáveis
-- [ ] Atalhos: `[` e `]` tamanho do pincel · Alt segurado = conta-gotas · Shift+clique = linha reta do último ponto
+- [x] Pixel-perfect no lápis (tira os degraus duplos das linhas à mão)
+- [x] Espelho/simetria (eixo vertical, horizontal ou os dois)
+- [x] Modo ladrilho (arte repetida 3×3 enquanto pinta)
+- [x] Grade com tamanho escolhido e guias arrastáveis
+- [x] Atalhos: `[` e `]` tamanho do pincel · Alt segurado = conta-gotas · Shift+clique = linha reta do último ponto
 
 **Mapas**
-- [ ] Balde e retângulo cheio (ladrilhos e terrenos)
-- [ ] Seleção múltipla (retângulo, Shift+clique): mover, duplicar, apagar juntos
-- [ ] Girar e espelhar objetos e ladrilhos
-- [ ] Testar no jogo (abre a batalha com o mapa na hora, sem salvar)
+- [x] Balde e retângulo cheio (ladrilhos e terrenos)
+- [x] Seleção múltipla (retângulo, Shift+clique): mover, duplicar, apagar juntos
+- [x] Girar e espelhar objetos e ladrilhos
+- [x] Testar no jogo (abre a batalha com o mapa na hora, sem salvar)
 
 **Interface**
-- [ ] Alças de tamanho (largura e altura pelos cantos)
-- [ ] Alinhar e distribuir vários, com guias magnéticas e distâncias
-- [ ] Vários celulares (pequeno, grande, tablet, computador)
+- [x] Alças de tamanho (largura e altura pelos cantos)
+- [x] Alinhar e distribuir vários, com guias magnéticas e distâncias
+- [x] Vários celulares (pequeno, grande, tablet, computador)
 
 **Geral**
-- [ ] Paleta de comandos (Ctrl+K: buscar e rodar qualquer comando)
+- [x] Paleta de comandos (Ctrl+K: buscar e rodar qualquer comando)
 
 ## Rodada 2
 **Pixel art**: camadas (esconder, opacidade, travar, juntar) · paletas do jogo · contorno e sombra automáticos · antes e depois

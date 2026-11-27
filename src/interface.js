@@ -2,6 +2,7 @@
 // jogo congela tudo; à esquerda aparece a árvore de nós da tela (mãe e filhos), à direita as propriedades do
 // escolhido (posição, tamanho, escrita, cores e painel de cada estado do botão). Ctrl+Z desfaz, zoom aproxima.
 import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados } from './util.js';
+import { registrar as registrarComandos, registrarDinamicos } from './comandos.js';
 
 const TELAS = [
   { id: 'retrato', nome: 'Em pé', w: 390, h: 844 },
@@ -48,7 +49,7 @@ function montarTelas() {
   area.innerHTML = '';
   for (const t of TELAS) {
     const box = document.createElement('div'); box.className = 'if-tela';
-    box.innerHTML = `<b>${t.nome} <small>${t.w}×${t.h}</small></b>`;
+    box.innerHTML = `<b>${t.nome} <small class="tam">${t.w}×${t.h}</small></b>`;
     const cel = document.createElement('div'); cel.className = 'if-celular';
     const fr = document.createElement('iframe');
     fr.title = `Jogo (${t.nome})`; fr.width = t.w; fr.height = t.h;
@@ -86,6 +87,15 @@ function mudarZoom(fator) {
 $('ifZoomMais').onclick = () => mudarZoom(1.2);
 $('ifZoomMenos').onclick = () => mudarZoom(1 / 1.2);
 $('ifZoomAjustar').onclick = () => { zoom = null; escalar(); };
+// Aparelhos: o tamanho das duas telas (em pé e deitado usam os ajustes de cada orientação).
+const APARELHOS = { padrao: [390, 844], pequeno: [360, 640], grande: [430, 932], tablet: [820, 1180], computador: [768, 1366] };
+function trocarAparelho(k) {
+  const [w, h] = APARELHOS[k] || APARELHOS.padrao;
+  TELAS[0].w = w; TELAS[0].h = h; TELAS[1].w = h; TELAS[1].h = w;
+  for (const t of TELAS) if (t.fr) { t.fr.width = t.w; t.fr.height = t.h; const s = t.box.querySelector('.tam'); if (s) s.textContent = `${t.w}×${t.h}`; }
+  $('ifAparelho').value = k; zoom = null; escalar();
+}
+$('ifAparelho').onchange = (e) => trocarAparelho(e.target.value);
 $('ifTelas').addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); mudarZoom(e.deltaY < 0 ? 1.1 : 1 / 1.1); } }, { passive: false });
 for (const [id, v] of [['ifVerAmbas', 'ambas'], ['ifVerRetrato', 'retrato'], ['ifVerPaisagem', 'paisagem']]) {
   $(id).onclick = () => { mostrar = v; for (const b of ['ifVerAmbas', 'ifVerRetrato', 'ifVerPaisagem']) $(b).classList.toggle('ativo', b === id); if (v !== 'ambas') trocarArvore(v); escalar(); };
@@ -187,13 +197,13 @@ window.addEventListener('message', (e) => {
   else if (m.tipo === 'sel') {
     if (m.seletor) {
       for (const o of TELAS) if (o !== t) enviar(o, { tipo: 'soltar' });
-      atual = { tela: t.id, seletor: m.seletor, nome: m.nome, valores: m.valores || {}, cor: m.cor, fundo: m.fundo, fonte: m.fonte, texto: m.texto, folha: m.folha, botao: m.botao };
+      atual = { tela: t.id, seletor: m.seletor, nome: m.nome, valores: m.valores || {}, cor: m.cor, fundo: m.fundo, fonte: m.fonte, texto: m.texto, folha: m.folha, botao: m.botao, n: m.n || 1, larg: m.larg, alt: m.alt };
       if (arvTela !== t.id) trocarArvore(t.id); else montarArvore();
     } else if (atual && atual.tela === t.id) { atual = null; montarArvore(); }
     mostrarSel();
   } else if (m.tipo === 'inicioArrasto') ultimo.forcar = true;
   else if (m.tipo === 'ajuste') {
-    registrar(m.arrasto ? m.seletor + '|arrasto' : chaveMexer || m.seletor + '|' + Math.random());
+    registrar(m.arrasto ? 'arrasto' : m.lote ? 'lote|' + m.lote : chaveMexer || m.seletor + '|' + Math.random());
     chaveMexer = '';
     dados[t.id] = dados[t.id] || {};
     if (m.valores) dados[t.id][m.seletor] = m.valores; else delete dados[t.id][m.seletor];
@@ -208,7 +218,7 @@ function mexer(props) {
   chaveMexer = `${atual.tela}|${atual.seletor}|${props.estado || ''}|${Object.keys(props).join()}`;
   enviar(telaDe(atual.tela), { tipo: 'mexer', props });
 }
-const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null };
+const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null };
 function tecla(key, shift, ctrl) {
   const k = key.toLowerCase();
   if (ctrl && k === 'z' && !shift) { desfazer(); return; }
@@ -216,7 +226,7 @@ function tecla(key, shift, ctrl) {
   if (!atual || ctrl) return;
   const v = atual.valores || {}, p = shift ? 10 : 1;
   const mov = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[key];
-  if (mov) mexer({ dx: (v.dx || 0) + mov[0], dy: (v.dy || 0) + mov[1] });
+  if (mov) enviar(telaDe(atual.tela), { tipo: 'moverGrupo', dx: mov[0], dy: mov[1] });
   else if (key === '+' || key === '=') mexer({ esc: (v.esc || 1) + 0.05 });
   else if (key === '-' || key === '_') mexer({ esc: (v.esc || 1) - 0.05 });
   else if (key === 'Delete' || key === 'Backspace') mexer(ORIGINAL);
@@ -266,7 +276,7 @@ function montarArvore() {
       seta.disabled = !n.f.length; seta.setAttribute('aria-label', 'Abrir ou fechar');
       seta.onclick = () => { if (fechados.has(n.s)) fechados.delete(n.s); else fechados.add(n.s); montarArvore(); };
       const rot = document.createElement('span'); rot.className = 'rot'; rot.textContent = n.n; rot.title = n.s;
-      rot.onclick = () => enviar(telaDe(arvTela), { tipo: 'escolher', seletor: n.s });
+      rot.onclick = (ev) => enviar(telaDe(arvTela), { tipo: 'escolher', seletor: n.s, somar: ev.shiftKey });
       if (n.some) {
         const rev = document.createElement('button'); rev.textContent = '◌'; rev.title = 'Está escondido no jogo agora: mostrar aqui para editar';
         rev.onclick = () => enviar(telaDe(arvTela), { tipo: 'revelar', seletor: n.s });
@@ -304,6 +314,9 @@ function mostrarValores() {
   const v = atual.valores || {}, e = visualDoEstado();
   const pôr = (id, val) => { const el = $(id); if (document.activeElement !== el) el.value = val; };
   pôr('ifDx', Math.round(v.dx || 0)); pôr('ifDy', Math.round(v.dy || 0)); pôr('ifEsc', (v.esc || 1).toFixed(2));
+  pôr('ifLarg', v.larg || ''); pôr('ifAlt', v.alt || ''); $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
+  $('ifGrupoInfo').textContent = atual.n > 1 ? `${atual.n} escolhidos (Shift+clique põe ou tira): alinhar e mover valem para todos.` : 'Um escolhido: alinha em relação ao bloco de fora. Shift+clique escolhe vários.';
+  $('ifDistH').disabled = $('ifDistV').disabled = atual.n < 3;
   $('ifOculto').checked = !!v.oculto;
   pôr('ifTexto', typeof v.texto === 'string' ? v.texto : '');
   $('ifTexto').disabled = !atual.folha;
@@ -320,6 +333,10 @@ function mostrarValores() {
 }
 const comEstado = (o) => (estado ? { ...o, estado } : o);
 $('ifDx').oninput = (e) => mexer({ dx: +e.target.value || 0 });
+$('ifLarg').oninput = (e) => mexer({ larg: +e.target.value > 0 ? +e.target.value : null });
+$('ifAlt').oninput = (e) => mexer({ alt: +e.target.value > 0 ? +e.target.value : null });
+$('ifTamAuto').onclick = () => mexer({ larg: null, alt: null });
+$('ifAlinhar').onclick = (e) => { const b = e.target.closest('button[data-al]'); if (b && atual) enviar(telaDe(atual.tela), { tipo: 'alinhar', modo: b.dataset.al }); };
 $('ifDy').oninput = (e) => mexer({ dy: +e.target.value || 0 });
 $('ifEsc').oninput = (e) => mexer({ esc: +e.target.value || 1 });
 $('ifOculto').onchange = (e) => mexer({ oculto: e.target.checked });
@@ -459,3 +476,22 @@ export async function definirProjetoInterface(p) {
   atualizarModo(); atualizarConta(); mostrarSel();
   await carregarJogo();
 }
+
+// ------------------------------------------------------------ comandos (Ctrl+K)
+const naAba = () => !$('vistaInterface').hidden;
+const comSel = () => naAba() && !!atual;
+const AL = { esq: 'Alinhar à esquerda', centroH: 'Centralizar na horizontal', dir: 'Alinhar à direita', topo: 'Alinhar em cima', centroV: 'Centralizar na vertical', base: 'Alinhar embaixo', distH: 'Distribuir na horizontal', distV: 'Distribuir na vertical' };
+registrarComandos([
+  { id: 'if.editar', grupo: 'Interface', nome: 'Editar interface (congelar o jogo)', quando: () => naAba() && !editando, fazer: () => editar(true) },
+  { id: 'if.jogar', grupo: 'Interface', nome: 'Voltar a jogar', quando: () => naAba() && editando, fazer: () => editar(false) },
+  { id: 'if.salvar', grupo: 'Interface', nome: 'Salvar interface no projeto', quando: () => naAba() && sujo(), fazer: () => $('ifSalvar').click() },
+  { id: 'if.desfazer', grupo: 'Interface', nome: 'Desfazer', tecla: 'Ctrl+Z', quando: naAba, fazer: desfazer },
+  { id: 'if.refazer', grupo: 'Interface', nome: 'Refazer', tecla: 'Ctrl+Y', quando: naAba, fazer: refazerPasso },
+  { id: 'if.mae', grupo: 'Interface', nome: 'Escolher a mãe', quando: comSel, fazer: () => $('ifPai').click() },
+  { id: 'if.original', grupo: 'Interface', nome: 'Voltar o escolhido ao original do jogo', quando: comSel, fazer: () => $('ifOriginal').click() },
+  { id: 'if.tamAuto', grupo: 'Interface', nome: 'Tamanho automático (tirar largura e altura)', quando: comSel, fazer: () => $('ifTamAuto').click() },
+  ...Object.entries(AL).map(([k, nome]) => ({ id: 'if.al.' + k, grupo: 'Interface', nome, quando: comSel, fazer: () => enviar(telaDe(atual.tela), { tipo: 'alinhar', modo: k }) })),
+  ...Object.keys(APARELHOS).map((k) => ({ id: 'if.ap.' + k, grupo: 'Interface', nome: `Aparelho: ${$('ifAparelho').querySelector(`option[value=${k}]`)?.textContent || k}`, quando: naAba, fazer: () => trocarAparelho(k) })),
+  { id: 'if.zoomCaber', grupo: 'Interface', nome: 'Zoom: caber', quando: naAba, fazer: () => $('ifZoomAjustar').click() },
+]);
+registrarDinamicos(() => telasDoJogo.map((n) => ({ id: 'if.tela.' + n, grupo: 'Telas', nome: `Abrir tela: ${n}`, fazer: () => { document.getElementById('abaInterface').click(); abrirTelaJogo(n); } })));

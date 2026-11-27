@@ -5,6 +5,7 @@ import { iniciarPixel, definirProjetoPixel, artesNaoSalvas } from './pixel.js';
 import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface } from './interface.js';
 import { definirProjetoDados, dadosNaoSalvos } from './dados.js';
 import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas } from './mapas.js';
+import { registrar, abrirPaleta } from './comandos.js';
 
 const guardar = {
   ler(k, padrao = null) { try { const v = localStorage.getItem('editorpx:' + k); return v === null ? padrao : JSON.parse(v); } catch { return padrao; } },
@@ -20,6 +21,10 @@ function abrirAba(nome) {
   guardar.pôr('aba', nome);
 }
 for (const n of Object.keys(ABAS)) $('aba' + n).onclick = () => abrirAba(n);
+$('abrirPaleta').onclick = () => abrirPaleta();
+const NOMES_ABAS = { Projeto: 'Projeto', Pixel: 'Pixel art', Interface: 'Interface', Mapas: 'Mapas', Dados: 'Dados' };
+registrar(Object.entries(NOMES_ABAS).map(([n, nome], i) => ({ id: 'aba.' + n, grupo: 'Abas', nome: `Ir para ${nome}`, tecla: `Alt+${i + 1}`, fazer: () => abrirAba(n) })));
+window.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); abrirAba(Object.keys(NOMES_ABAS)[+e.key - 1]); } });
 
 // --- projeto
 let projeto = null;

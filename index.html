@@ -154,6 +154,24 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
 .pub.indo { color: var(--acento); }
 .pub.ok { color: #8fd18f; }
 .pub.erro { color: #ffb4ae; }
+/* Paleta de comandos */
+.paleta-cmd { position: fixed; inset: 0; background: #0008; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+.paleta-cmd[hidden] { display: none !important; }
+.caixa-cmd { width: min(560px, calc(100% - 32px)); background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 16px 48px #000a; overflow: hidden; }
+.caixa-cmd input { width: 100%; border: 0; border-bottom: 1px solid var(--borda); border-radius: 0; padding: 12px 14px; font-size: 15px; background: var(--painel); }
+.caixa-cmd ul { list-style: none; margin: 0; padding: 4px; max-height: 50vh; overflow-y: auto; }
+.caixa-cmd li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.caixa-cmd li.ativo, .caixa-cmd li:hover { background: var(--painel2); }
+.caixa-cmd li.ativo { box-shadow: inset 3px 0 0 var(--acento); }
+.caixa-cmd li .grupo { color: var(--fraco); font-size: 11px; min-width: 70px; }
+.caixa-cmd li .nome { flex: 1; }
+.caixa-cmd li.vazio { color: var(--fraco); cursor: default; }
+kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); border-bottom-width: 2px; border-radius: 4px; color: var(--fraco); background: var(--bg); }
+#abrirPaleta { font-size: 12px; padding: 3px 8px; }
+.mp-teste { position: fixed; inset: 5vh 5vw; z-index: 16; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 16px 48px #000a; overflow: hidden; }
+.mp-teste[hidden] { display: none !important; }
+.alinhar { display: flex; flex-wrap: wrap; gap: 3px; }
+.alinhar button { min-width: 32px; padding: 3px 6px; font-size: 14px; }
 .estados { display: flex; flex-wrap: wrap; gap: 3px; }
 .estados button { padding: 3px 6px; font-size: 11px; }
 .if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
@@ -217,6 +235,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
       <button id="abaDados">Dados</button>
     </nav>
     <span class="espaco"></span>
+    <button id="abrirPaleta" title="Paleta de comandos (Ctrl+K)">⌘ Comandos <kbd>Ctrl+K</kbd></button>
     <span class="pub" id="pubEstado" hidden role="status"></span>
     <span id="estado">Nenhum projeto aberto</span>
   </header>
@@ -298,6 +317,8 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
       <div class="grupo">
         <h3>Visualização</h3>
         <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
+        <div class="linha"><label for="pxGradeTam">Grade grande</label><select id="pxGradeTam"><option value="0">nenhuma</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select><label title="Mostra a arte repetida em volta; pintar na borda continua do outro lado"><input type="checkbox" id="pxLadrilho"> Modo ladrilho</label></div>
+        <div class="linha"><button id="pxGuiaV" title="Guia vertical (arraste com H ou Espaço)">+ Guia │</button><button id="pxGuiaH" title="Guia horizontal">+ Guia ─</button><button id="pxGuiasLimpar">Tirar guias</button></div>
         <div class="linha"><button id="pxPrevia" title="Janela que mostra a arte ao vivo numa cena ou no jogo">▣ Prévia ao vivo</button></div>
       </div>
       <div class="grupo">
@@ -346,6 +367,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
     <div class="if-meio">
       <div class="if-barra">
         <span class="dica">Zoom</span><button id="ifZoomMenos" title="Diminuir (Ctrl + roda)">−</button><span id="ifZoomTxt" class="if-zoom">100%</span><button id="ifZoomMais" title="Aumentar (Ctrl + roda)">+</button><button id="ifZoomAjustar">Caber</button>
+        <select id="ifAparelho" aria-label="Aparelho" title="Tamanho da tela"><option value="padrao">Celular 390×844</option><option value="pequeno">Celular pequeno 360×640</option><option value="grande">Celular grande 430×932</option><option value="tablet">Tablet 820×1180</option><option value="computador">Computador 1366×768</option></select>
         <span class="espaco"></span>
         <span class="dica">Mostrar</span><button id="ifVerAmbas" class="ativo">Os dois</button><button id="ifVerRetrato">Em pé</button><button id="ifVerPaisagem">Deitado</button>
       </div>
@@ -363,7 +385,17 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
         <div class="grupo">
           <h3>Posição e tamanho</h3>
           <div class="linha"><label>X <input type="number" class="num" id="ifDx"></label><label>Y <input type="number" class="num" id="ifDy"></label><label>Tam. <input type="number" class="num" id="ifEsc" step="0.05" min="0.3" max="3"></label></div>
+          <div class="linha"><label>Larg. <input type="number" class="num" id="ifLarg" min="1"></label><label>Alt. <input type="number" class="num" id="ifAlt" min="1"></label><button id="ifTamAuto" title="Volta ao tamanho do jogo">auto</button></div>
           <label class="linha dica"><input type="checkbox" id="ifOculto"> Esconder</label>
+        </div>
+        <div class="grupo">
+          <h3>Alinhar</h3>
+          <div class="alinhar" id="ifAlinhar">
+            <button data-al="esq" title="À esquerda">⇤</button><button data-al="centroH" title="Centro (horizontal)">↔</button><button data-al="dir" title="À direita">⇥</button>
+            <button data-al="topo" title="Em cima">⤒</button><button data-al="centroV" title="Centro (vertical)">↕</button><button data-al="base" title="Embaixo">⤓</button>
+            <button data-al="distH" id="ifDistH" title="Espaços iguais na horizontal (3 ou mais)">⋯</button><button data-al="distV" id="ifDistV" title="Espaços iguais na vertical (3 ou mais)">⋮</button>
+          </div>
+          <span class="dica" id="ifGrupoInfo"></span>
         </div>
         <div class="grupo">
           <h3>Escrita</h3>
@@ -383,7 +415,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
           <div class="if-galeria" id="ifGaleria" hidden></div>
         </div>
       </div>
-      <span class="dica">Arraste com o mouse. Setas: 1 px (Shift: 10 px). <b>+</b> e <b>−</b>: tamanho. Delete: original. Esc: soltar. Ctrl+Z / Ctrl+Y: desfazer e refazer. Ctrl + roda: zoom. Em pé e deitado são separados.</span>
+      <span class="dica">Arraste com o mouse: as guias rosa grudam nas bordas e meios (Alt solta). Cantos: tamanho. Shift+clique: vários. Setas: 1 px (Shift: 10 px). <b>+</b> e <b>−</b>: tamanho. Delete: original. Esc: soltar. Ctrl+Z / Ctrl+Y: desfazer e refazer. Ctrl + roda: zoom. Em pé e deitado são separados.</span>
     </aside>
   </section>
 
@@ -394,6 +426,7 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
         <h3>Mapa</h3>
         <select id="mpLista" aria-label="Mapa"></select>
         <div class="linha"><button class="primario" id="mpSalvar" title="Ctrl+S">Salvar mapa</button><button id="mpNovo">Novo mapa</button></div>
+        <div class="linha"><button id="mpTestar" title="Abre o jogo com este mapa, sem salvar (Ctrl+Enter)">▶ Testar no jogo</button></div>
         <span class="dica" id="mpInfo"></span>
       </div>
       <div class="grupo">
@@ -483,6 +516,15 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
     <div class="pv-barra"><select id="pvTela" aria-label="Tela do jogo"></select><button id="pvRecarregar">Recarregar o jogo</button><span class="dica">As artes abertas aparecem no jogo enquanto você pinta.</span></div>
     <div class="pv-moldura" id="pvMoldura"></div>
   </div>
+</div>
+<div class="paleta-cmd" id="paleta" hidden><div class="caixa-cmd" role="dialog" aria-label="Paleta de comandos">
+  <input type="text" id="paletaBusca" placeholder="Digite um comando: espelhar, salvar, abrir loja, zoom…" autocomplete="off" aria-label="Buscar comando">
+  <ul id="paletaLista"></ul>
+  <div class="dica" style="padding:6px 10px">↑ ↓ escolhe · Enter roda · Esc fecha · Ctrl+K abre em qualquer aba</div>
+</div></div>
+<div class="mp-teste" id="mpTeste" hidden role="dialog" aria-label="Teste do mapa">
+  <div class="pv-cab"><b>Teste do mapa</b><span class="dica" id="mpTesteInfo"></span><span style="flex:1"></span><button id="mpTesteDeNovo">Testar de novo</button><button id="mpTesteFechar" aria-label="Fechar">✕</button></div>
+  <div class="pv-moldura" id="mpTesteMoldura"></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="src/app.js"></script>

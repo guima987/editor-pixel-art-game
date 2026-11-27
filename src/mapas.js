@@ -6,14 +6,16 @@
 // { "versao": 1, "nome": "…", "largura": 30, "altura": 20, "ladrilho": 16, "fundo": "#4f8a3b",
 //   "folhas": ["assets/tiles.png", …],
 //   "grades": [{ "nome": "agua", "cor": "#3d7fd1", "dados": "RLE: valor,quantos,valor,quantos…" }],
-//   "camadas": [{ "nome": "Chão", "tipo": "ladrilhos", "itens": [[x, y, folha, sx, sy], …] },
-//               { "nome": "Objetos", "tipo": "objetos", "itens": [{ "f", "sx", "sy", "w", "h", "ax", "ay", "x", "y", "tipo", "n", "fps", "chao" }] },
+//   "camadas": [{ "nome": "Chão", "tipo": "ladrilhos", "itens": [[x, y, folha, sx, sy, giro?], …] },   giro: 1 espelhado ↔, 2 ↕, +4 por 90°
+//               { "nome": "Objetos", "tipo": "objetos", "itens": [{ "f", "sx", "sy", "w", "h", "ax", "ay", "x", "y", "tipo", "n", "fps", "chao", "fh", "fv", "rot" }] },
 //               { "nome": "Por cima", "tipo": "ladrilhos", "frente": true, "itens": [] }],
 //   "colisoes": [{ "x", "y", "w", "h" } | { "t": "c", "x", "y", "r" }],
 //   "marcadores": [{ "tipo": "inimigo", "x", "y" }],
 //   "props": { "chave": "valor" } }
 import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto } from './util.js';
 import { icone } from './icones.js';
+import { registrar } from './comandos.js';
+import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO } from './interface.js';
 
 let projeto = null, bib = { pecas: [], marcadores: [] };
 let mapa = null, caminho = '', salvoTxt = '';
@@ -26,12 +28,14 @@ const ui = {
   pincel: null, // { f: caminho da folha, sx, sy, w, h, ax, ay, n, tipo }
   vis: { grades: true, colisoes: true, marcadores: true, grade: true }, ocultas: new Set(),
   sel: null, // { tipo: 'obj'|'col'|'mar', camada, i }
+  grupo: [], // seleção de vários: [{ tipo, camada, o }]
+  alvo: 'ladrilho', // balde e retângulo: 'ladrilho' ou 'terreno'
   mouse: { x: -1, y: -1, wx: 0, wy: 0, dentro: false }, arr: null, pan: null, espaco: false,
 };
 const FERR = [
   ['sel', 'Selecionar', 'V'], ['ladrilho', 'Ladrilho', 'B'], ['borracha', 'Borracha', 'E'],
   ['objeto', 'Objeto', 'O'], ['grade', 'Terreno', 'G'], ['colRet', 'Colisão ▭', 'R'],
-  ['colCirc', 'Colisão ◯', 'C'], ['marcador', 'Marcador', 'M'], ['mao', 'Mover tela', 'H'],
+  ['colCirc', 'Colisão ◯', 'C'], ['marcador', 'Marcador', 'M'], ['balde', 'Balde', 'F'], ['retangulo', 'Retângulo', 'U'], ['mao', 'Mover tela', 'H'],
 ];
 const COR_COLISAO = 'rgba(255,0,0,0.55)';
 
@@ -144,11 +148,22 @@ function zoomEm(mx, my, f) {
 // ------------------------------------------------------------ desenho
 const camadaAtiva = () => mapa && mapa.camadas[ui.camada];
 function folhaIdx(c) { let i = mapa.folhas.indexOf(c); if (i < 0) { mapa.folhas.push(c); i = mapa.folhas.length - 1; } return i; }
+// Recorte com espelho e giro em volta do ponto de apoio (gira primeiro o espelho, depois os 90°).
+function recorte(im, sx, sy, w, h, x, y, ax, ay, fh, fv, rot) {
+  if (!fh && !fv && !rot) { g.drawImage(im, sx, sy, w, h, Math.round(x - ax), Math.round(y - ay), w, h); return; }
+  g.save(); g.translate(Math.round(x), Math.round(y)); if (rot) g.rotate(rot * Math.PI / 2); if (fh || fv) g.scale(fh ? -1 : 1, fv ? -1 : 1);
+  g.drawImage(im, sx, sy, w, h, -ax, -ay, w, h); g.restore();
+}
 function desenharObj(o, alfa = 1) {
   const im = prontas.get(mapa.folhas[o.f]); if (!im) { imagem(mapa.folhas[o.f]); return; }
   g.globalAlpha = alfa;
-  g.drawImage(im, o.sx, o.sy, o.w, o.h, Math.round(o.x - o.ax), Math.round(o.y - o.ay), o.w, o.h);
+  recorte(im, o.sx, o.sy, o.w, o.h, o.x, o.y, o.ax, o.ay, o.fh, o.fv, o.rot);
   g.globalAlpha = 1;
+}
+function desenharLadrilho(T, [x, y, f, sx, sy, t]) {
+  const im = prontas.get(mapa.folhas[f]); if (!im) { imagem(mapa.folhas[f]); return; }
+  if (!t) g.drawImage(im, sx, sy, T, T, x * T, y * T, T, T);
+  else recorte(im, sx, sy, T, T, x * T + T / 2, y * T + T / 2, T / 2, T / 2, t & 1, t & 2, (t >> 2) & 3);
 }
 function desenharMarcador(m, sel) {
   const d = bib.marcadores.find((b) => b.tipo === m.tipo);
@@ -159,7 +174,18 @@ function desenharMarcador(m, sel) {
   g.fillStyle = '#fff'; g.font = `${Math.max(4, 10 / cam.z)}px system-ui`; g.textAlign = 'center';
   g.fillText(d?.nome || m.tipo || '?', m.x, m.y + 6 + 10 / cam.z);
 }
-function caixaObj(o) { return { x: o.x - o.ax, y: o.y - o.ay, w: o.w, h: o.h }; }
+function caixaObj(o) {
+  if (!o.rot && !o.fh && !o.fv) return { x: o.x - o.ax, y: o.y - o.ay, w: o.w, h: o.h };
+  // Caixa do objeto girado: os quatro cantos transformados
+  const c = Math.round(Math.cos(o.rot * Math.PI / 2 || 0)), s = Math.round(Math.sin(o.rot * Math.PI / 2 || 0));
+  const xs = [], ys = [];
+  for (const [px_, py_] of [[-o.ax, -o.ay], [o.w - o.ax, -o.ay], [-o.ax, o.h - o.ay], [o.w - o.ax, o.h - o.ay]]) {
+    const qx = o.fh ? -px_ : px_, qy = o.fv ? -py_ : py_;
+    xs.push(o.x + qx * c - qy * s); ys.push(o.y + qx * s + qy * c);
+  }
+  const x0 = Math.min(...xs), y0 = Math.min(...ys);
+  return { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 };
+}
 function quadro() {
   requestAnimationFrame(quadro);
   if ($('vistaMapas').hidden) return;
@@ -183,7 +209,7 @@ function quadro() {
     if (ui.ocultas.has('c' + ci)) return;
     const alfa = ci === ui.camada || ui.ferr === 'sel' ? 1 : 0.9;
     if (k.tipo === 'ladrilhos') {
-      for (const [x, y, f, sx, sy] of k.itens) { const im = prontas.get(mapa.folhas[f]); if (im) g.drawImage(im, sx, sy, T, T, x * T, y * T, T, T); else imagem(mapa.folhas[f]); }
+      for (const it of k.itens) desenharLadrilho(T, it);
     } else {
       const ord = k.itens.map((o, i) => [o, i]).sort((a, b) => (b[0].chao ? 1 : 0) - (a[0].chao ? 1 : 0) || a[0].y - b[0].y);
       for (const [o] of ord) desenharObj(o, alfa);
@@ -193,7 +219,7 @@ function quadro() {
     g.fillStyle = COR_COLISAO;
     for (const c of mapa.colisoes) { g.beginPath(); if (c.t === 'c') g.arc(c.x, c.y, c.r, 0, Math.PI * 2); else g.rect(c.x, c.y, c.w, c.h); g.fill(); }
   }
-  if (ui.vis.marcadores) mapa.marcadores.forEach((m, i) => desenharMarcador(m, ui.sel && ui.sel.tipo === 'mar' && ui.sel.i === i));
+  if (ui.vis.marcadores) mapa.marcadores.forEach((m, i) => desenharMarcador(m, (ui.sel && ui.sel.tipo === 'mar' && ui.sel.i === i) || ui.grupo.some((r) => r.o === m)));
   // Grade de células
   if (ui.vis.grade && cam.z * T >= 6) {
     g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1 / cam.z; g.beginPath();
@@ -210,17 +236,30 @@ function quadro() {
     else if (ui.sel.tipo === 'col') { g.beginPath(); if (s.t === 'c') g.arc(s.x, s.y, s.r, 0, Math.PI * 2); else g.rect(s.x, s.y, s.w, s.h); g.stroke(); }
     g.setLineDash([]);
   }
+  if (ui.grupo.length) {
+    g.strokeStyle = '#4aa3ff'; g.lineWidth = 1.5 / cam.z; g.setLineDash([4 / cam.z, 3 / cam.z]);
+    for (const r of ui.grupo) { const o = r.o; g.beginPath(); if (r.tipo === 'obj') { const b = caixaObj(o); g.rect(b.x, b.y, b.w, b.h); } else if (r.tipo === 'col') { if (o.t === 'c') g.arc(o.x, o.y, o.r, 0, Math.PI * 2); else g.rect(o.x, o.y, o.w, o.h); } else g.arc(o.x, o.y, 6, 0, Math.PI * 2); g.stroke(); }
+    g.setLineDash([]);
+  }
+  if (ui.arr && (ui.arr.caixa || ui.arr.ret)) { // retângulo de seleção ou de pintura
+    const a = ui.arr, r_ = a.caixa ? retMundo(a.wx, a.wy, ui.mouse.wx, ui.mouse.wy) : retCelulas(a.cx, a.cy, Math.floor(ui.mouse.wx / T), Math.floor(ui.mouse.wy / T));
+    g.fillStyle = 'rgba(74,163,255,0.12)'; g.strokeStyle = '#4aa3ff'; g.lineWidth = 1 / cam.z;
+    if (a.caixa) { g.fillRect(r_.x, r_.y, r_.w, r_.h); g.strokeRect(r_.x, r_.y, r_.w, r_.h); }
+    else { g.fillRect(r_.x0 * T, r_.y0 * T, (r_.x1 - r_.x0 + 1) * T, (r_.y1 - r_.y0 + 1) * T); g.strokeRect(r_.x0 * T, r_.y0 * T, (r_.x1 - r_.x0 + 1) * T, (r_.y1 - r_.y0 + 1) * T); }
+  }
   // Prévia da ferramenta
   const { wx, wy } = ui.mouse;
   if (ui.mouse.dentro && !ui.pan) {
     const cx = Math.floor(wx / T), cy = Math.floor(wy / T), p = ui.pincel;
-    if (ui.ferr === 'ladrilho' && p) {
-      const im = prontas.get(p.f);
-      if (im) { g.globalAlpha = 0.6; g.drawImage(im, p.sx, p.sy, p.w, p.h, cx * T, cy * T, p.w, p.h); g.globalAlpha = 1; }
-      g.strokeStyle = '#f2b33d'; g.strokeRect(cx * T, cy * T, p.w, p.h);
+    if ((ui.ferr === 'ladrilho' || ui.ferr === 'balde') && p) {
+      const im = prontas.get(p.f), cel = celulasPincel(p);
+      g.globalAlpha = 0.6;
+      if (im) for (const c of cel) recorte(im, c.sx, c.sy, T, T, (cx + c.di) * T + T / 2, (cy + c.dj) * T + T / 2, T / 2, T / 2, p.fh, p.fv, p.rot);
+      g.globalAlpha = 1;
+      const [pw, ph] = tamPincel(p); g.strokeStyle = '#f2b33d'; g.strokeRect(cx * T, cy * T, pw * T, ph * T);
     } else if (ui.ferr === 'objeto' && p) {
       const [px_, py_] = posObjeto(wx, wy), im = prontas.get(p.f);
-      if (im) { g.globalAlpha = 0.6; g.drawImage(im, p.sx, p.sy, p.w, p.h, Math.round(px_ - p.ax), Math.round(py_ - p.ay), p.w, p.h); g.globalAlpha = 1; }
+      if (im) { g.globalAlpha = 0.6; recorte(im, p.sx, p.sy, p.w, p.h, px_, py_, p.ax, p.ay, p.fh, p.fv, p.rot); g.globalAlpha = 1; }
     } else if (ui.ferr === 'grade' || ui.ferr === 'borracha') {
       const t = ui.ferr === 'grade' ? ui.gradeTam : 1, o = Math.floor((t - 1) / 2);
       g.strokeStyle = ui.ferr === 'grade' ? '#fff' : '#e5534b'; g.strokeRect((cx - o) * T, (cy - o) * T, t * T, t * T);
@@ -248,18 +287,69 @@ function colisaoDoArrasto() {
   const x1 = encaixar(Math.max(a.wx, wx), T), y1 = encaixar(Math.max(a.wy, wy), T);
   return { x: x0, y: y0, w: Math.max(ui.encaixe ? T : 2, x1 - x0), h: Math.max(ui.encaixe ? T : 2, y1 - y0) };
 }
+// Células do pincel (recorte de vários ladrilhos) já espelhadas e giradas: destino (di, dj) e origem (sx, sy).
+function celulasPincel(p) {
+  const T = mapa.ladrilho, cw = Math.max(1, Math.round(p.w / T)), ch = Math.max(1, Math.round(p.h / T)), out = [];
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+    let di = p.fh ? cw - 1 - i : i, dj = p.fv ? ch - 1 - j : j, w = cw, h = ch;
+    for (let r = 0; r < (p.rot || 0); r++) { [di, dj, w, h] = [h - 1 - dj, di, h, w]; }
+    out.push({ di, dj, sx: p.sx + i * T, sy: p.sy + j * T });
+  }
+  return out;
+}
+const tamPincel = (p) => { const T = mapa.ladrilho, cw = Math.max(1, Math.round(p.w / T)), ch = Math.max(1, Math.round(p.h / T)); return (p.rot || 0) % 2 ? [ch, cw] : [cw, ch]; };
+const giroPincel = (p) => (p.fh ? 1 : 0) | (p.fv ? 2 : 0) | ((p.rot || 0) << 2);
+function porLadrilho(k, x, y, f, sx, sy, t) {
+  if (x < 0 || y < 0 || x >= mapa.largura || y >= mapa.altura) return;
+  k.itens = k.itens.filter((it) => it[0] !== x || it[1] !== y);
+  if (f >= 0) k.itens.push(t ? [x, y, f, sx, sy, t] : [x, y, f, sx, sy]);
+}
 function pintarLadrilho(cx, cy, apagar) {
   const k = camadaAtiva(); if (!k || k.tipo !== 'ladrilhos') { toast('Escolha uma camada de ladrilhos.'); return false; }
-  const T = mapa.ladrilho, p = ui.pincel;
-  const cw = apagar ? 1 : Math.max(1, Math.round(p.w / T)), ch = apagar ? 1 : Math.max(1, Math.round(p.h / T));
-  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-    const x = cx + i, y = cy + j;
-    if (x < 0 || y < 0 || x >= mapa.largura || y >= mapa.altura) continue;
-    k.itens = k.itens.filter((it) => it[0] !== x || it[1] !== y);
-    if (!apagar) k.itens.push([x, y, folhaIdx(p.f), p.sx + i * T, p.sy + j * T]);
-  }
+  if (apagar) { porLadrilho(k, cx, cy, -1); return true; }
+  const p = ui.pincel, f = folhaIdx(p.f), t = giroPincel(p);
+  for (const c of celulasPincel(p)) porLadrilho(k, cx + c.di, cy + c.dj, f, c.sx, c.sy, t);
   return true;
 }
+// Ladrilho do padrão do pincel para a célula (x, y), com o padrão começando em (x0, y0).
+function padraoEm(p, x0, y0) {
+  const cel = celulasPincel(p), [pw, ph] = tamPincel(p), mapaCel = new Map(cel.map((c) => [`${c.di},${c.dj}`, c]));
+  return (x, y) => mapaCel.get(`${((x - x0) % pw + pw) % pw},${((y - y0) % ph + ph) % ph}`);
+}
+// Balde: preenche as células ligadas que têm o mesmo ladrilho (ou o mesmo terreno).
+function baldeMapa(cx, cy, apagar) {
+  if (cx < 0 || cy < 0 || cx >= mapa.largura || cy >= mapa.altura) return false;
+  const W = mapa.largura, H = mapa.altura, vistos = new Uint8Array(W * H), fila = [[cx, cy]], cels = [];
+  let chave;
+  if (ui.alvo === 'terreno') {
+    const gr = mapa.grades[ui.grade]; if (!gr) { toast('Este mapa não tem terrenos.'); return false; }
+    const alvo = gr.v[cy * W + cx]; chave = (x, y) => gr.v[y * W + x] === alvo;
+  } else {
+    const k = camadaAtiva(); if (!k || k.tipo !== 'ladrilhos') { toast('Escolha uma camada de ladrilhos.'); return false; }
+    if (!ui.pincel && !apagar) { toast('Escolha um ladrilho na folha à direita.'); return false; }
+    const porCel = new Map(k.itens.map((it) => [it[1] * W + it[0], `${it[2]}|${it[3]}|${it[4]}|${it[5] || 0}`]));
+    const alvo = porCel.get(cy * W + cx) || ''; chave = (x, y) => (porCel.get(y * W + x) || '') === alvo;
+  }
+  while (fila.length) {
+    const [x, y] = fila.pop();
+    if (x < 0 || y < 0 || x >= W || y >= H || vistos[y * W + x] || !chave(x, y)) continue;
+    vistos[y * W + x] = 1; cels.push([x, y]);
+    fila.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  preencher(cels, cx, cy, apagar);
+  return true;
+}
+function preencher(cels, x0, y0, apagar) {
+  if (ui.alvo === 'terreno') { const gr = mapa.grades[ui.grade]; if (gr) for (const [x, y] of cels) gr.v[y * mapa.largura + x] = apagar ? 0 : 1; return; }
+  const k = camadaAtiva(); if (!k || k.tipo !== 'ladrilhos') return;
+  const fora = new Set(cels.map(([x, y]) => y * mapa.largura + x));
+  k.itens = k.itens.filter((it) => !fora.has(it[1] * mapa.largura + it[0]));
+  if (apagar) return;
+  const p = ui.pincel, f = folhaIdx(p.f), t = giroPincel(p), pad = padraoEm(p, x0, y0);
+  for (const [x, y] of cels) { const c = pad(x, y); if (c) k.itens.push(t ? [x, y, f, c.sx, c.sy, t] : [x, y, f, c.sx, c.sy]); }
+}
+const retCelulas = (ax, ay, bx, by) => ({ x0: Math.max(0, Math.min(ax, bx)), y0: Math.max(0, Math.min(ay, by)), x1: Math.min(mapa.largura - 1, Math.max(ax, bx)), y1: Math.min(mapa.altura - 1, Math.max(ay, by)) });
+const retMundo = (ax, ay, bx, by) => ({ x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) });
 function pintarGrade(cx, cy, valor) {
   const gr = mapa.grades[ui.grade]; if (!gr) { toast('Este mapa não tem terrenos. Crie um em “Terrenos”.'); return; }
   const t = ui.gradeTam, o = Math.floor((t - 1) / 2);
@@ -287,23 +377,34 @@ function selecionado() {
   if (s.tipo === 'mar') return mapa.marcadores[s.i] || null;
   return null;
 }
+// Seleção: um item (ui.sel, por índice) ou vários (ui.grupo, por referência).
+const listaDe = (r) => (r.tipo === 'obj' ? mapa.camadas[r.camada].itens : r.tipo === 'col' ? mapa.colisoes : mapa.marcadores);
+function refDe(s) { const l = listaDe(s); return { tipo: s.tipo, camada: s.camada, o: l[s.i] }; }
+const selDe = (r) => ({ tipo: r.tipo, camada: r.camada, i: listaDe(r).indexOf(r.o) });
+function refsAtuais() { return ui.grupo.length ? ui.grupo : ui.sel && selecionado() ? [refDe(ui.sel)] : []; }
+function definirGrupo(refs) {
+  if (refs.length === 1) { ui.sel = selDe(refs[0]); ui.grupo = []; }
+  else { ui.sel = null; ui.grupo = refs; }
+  montarSel();
+}
 function apagarSel() {
-  const s = ui.sel; if (!s) return;
+  const refs = refsAtuais(); if (!refs.length) return;
   guardar();
-  if (s.tipo === 'obj') mapa.camadas[s.camada].itens.splice(s.i, 1);
-  else if (s.tipo === 'col') mapa.colisoes.splice(s.i, 1);
-  else mapa.marcadores.splice(s.i, 1);
-  ui.sel = null; montarSel(); atualizarInfo();
+  for (const r of refs) { const l = listaDe(r), i = l.indexOf(r.o); if (i >= 0) l.splice(i, 1); }
+  ui.sel = null; ui.grupo = []; montarSel(); atualizarInfo(); montarCamadas();
 }
 function duplicarSel() {
-  const o = selecionado(); if (!o) return;
+  const refs = refsAtuais(); if (!refs.length) return;
   guardar();
-  const c = JSON.parse(JSON.stringify(o)); c.x += mapa.ladrilho; c.y += mapa.ladrilho;
-  const s = ui.sel;
-  if (s.tipo === 'obj') { mapa.camadas[s.camada].itens.push(c); ui.sel = { ...s, i: mapa.camadas[s.camada].itens.length - 1 }; }
-  else if (s.tipo === 'col') { mapa.colisoes.push(c); ui.sel = { ...s, i: mapa.colisoes.length - 1 }; }
-  else { mapa.marcadores.push(c); ui.sel = { ...s, i: mapa.marcadores.length - 1 }; }
-  montarSel();
+  const novos = refs.map((r) => { const c = JSON.parse(JSON.stringify(r.o)); c.x += mapa.ladrilho; c.y += mapa.ladrilho; listaDe(r).push(c); return { ...r, o: c }; });
+  definirGrupo(novos); montarCamadas();
+}
+// X, Y, Z: espelha ↔, ↕ ou gira 90° os objetos escolhidos (ou o pincel, se nada estiver escolhido).
+function girar(qual) {
+  const refs = refsAtuais().filter((r) => r.tipo === 'obj');
+  const muda = (o) => { if (qual === 'h') o.fh = !o.fh || undefined; else if (qual === 'v') o.fv = !o.fv || undefined; else o.rot = ((o.rot || 0) + 1) % 4 || undefined; for (const k of ['fh', 'fv', 'rot']) if (!o[k]) delete o[k]; };
+  if (refs.length) { guardar(); refs.forEach((r) => muda(r.o)); montarSel(); return; }
+  if (ui.pincel) { muda(ui.pincel); mostrarPincel(); toast(qual === 'z' ? 'Pincel girado 90°' : 'Pincel espelhado'); }
 }
 
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -315,10 +416,24 @@ cv.addEventListener('pointerdown', (e) => {
   if (e.button === 1 || ui.espaco || ui.ferr === 'mao') { ui.pan = { mx, my, x: cam.x, y: cam.y }; return; }
   const f = ui.ferr;
   if (f === 'sel') {
-    ui.sel = pegar(wx, wy); montarSel();
+    const p = pegar(wx, wy), r = p && refDe(p);
+    if (e.shiftKey) { // Shift+clique: põe ou tira do grupo
+      const refs = refsAtuais().slice();
+      if (r) { const j = refs.findIndex((x) => x.o === r.o); if (j >= 0) refs.splice(j, 1); else refs.push(r); }
+      if (refs.length) definirGrupo(refs); else { ui.sel = null; ui.grupo = []; montarSel(); }
+      return;
+    }
+    if (r && ui.grupo.some((x) => x.o === r.o)) { guardar(); ui.arr = { wx, wy, grupo: ui.grupo.map((x) => ({ o: x.o, x: x.o.x, y: x.o.y })), mexeu: false }; return; }
+    ui.grupo = []; ui.sel = p; montarSel();
     const o = selecionado();
     if (o) { guardar(); ui.arr = { wx, wy, x: o.x, y: o.y, mexeu: false }; }
+    else ui.arr = { caixa: true, wx, wy }; // arrastar no vazio: escolher vários com um retângulo
     return;
+  }
+  if (f === 'balde') { guardar(); if (!baldeMapa(cx, cy, dir)) pilha.pop(); montarCamadas(); return; }
+  if (f === 'retangulo') {
+    if (ui.alvo === 'ladrilho' && !ui.pincel && !dir) { toast('Escolha um ladrilho na folha à direita.'); return; }
+    ui.arr = { ret: true, cx, cy, dir }; return;
   }
   if (f === 'ladrilho') { if (!ui.pincel && !dir) { toast('Escolha um ladrilho na folha à direita.'); return; } guardar(); if (pintarLadrilho(cx, cy, dir)) ui.arr = { dir, cx, cy }; else pilha.pop(); }
   else if (f === 'borracha') {
@@ -357,6 +472,15 @@ cv.addEventListener('pointermove', (e) => {
   if (ui.pan) { cam.x = ui.pan.x - (mx - ui.pan.mx) / cam.z; cam.y = ui.pan.y - (my - ui.pan.my) / cam.z; return; }
   const a = ui.arr; if (!a) return;
   const T = mapa.ladrilho, cx = Math.floor(wx / T), cy = Math.floor(wy / T);
+  if (ui.ferr === 'sel' && (a.caixa)) return;
+  if (ui.ferr === 'sel' && a.grupo) {
+    let dx = wx - a.wx, dy = wy - a.wy;
+    if (!a.mexeu && Math.abs(dx) + Math.abs(dy) < 2 / cam.z) return;
+    a.mexeu = true;
+    if (ui.encaixe && !e.altKey) { dx = Math.round(dx / (T / 2)) * (T / 2); dy = Math.round(dy / (T / 2)) * (T / 2); }
+    for (const it of a.grupo) { it.o.x = Math.round(it.x + dx); it.o.y = Math.round(it.y + dy); }
+    return;
+  }
   if (ui.ferr === 'sel') {
     const o = selecionado(); if (!o) return;
     let dx = wx - a.wx, dy = wy - a.wy;
@@ -377,7 +501,20 @@ cv.addEventListener('pointerup', () => {
   if (ui.arr && mapa && (ui.ferr === 'colRet' || ui.ferr === 'colCirc')) {
     const c = colisaoDoArrasto(); guardar(); mapa.colisoes.push(c); ui.sel = { tipo: 'col', i: mapa.colisoes.length - 1 }; montarSel();
   }
-  if (ui.arr && ui.ferr === 'sel' && !ui.arr.mexeu) pilha.pop(); // só clicou: nada mudou
+  if (ui.arr && ui.ferr === 'sel' && ui.arr.caixa) { // escolher todos dentro do retângulo
+    const q = retMundo(ui.arr.wx, ui.arr.wy, ui.mouse.wx, ui.mouse.wy), dentro = (b) => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y;
+    const refs = [];
+    if (q.w + q.h > 2 / cam.z) {
+      if (ui.vis.marcadores) for (const m of mapa.marcadores) if (m.x >= q.x && m.y >= q.y && m.x <= q.x + q.w && m.y <= q.y + q.h) refs.push({ tipo: 'mar', o: m });
+      mapa.camadas.forEach((k, ci) => { if (k.tipo === 'objetos' && !ui.ocultas.has('c' + ci)) for (const o of k.itens) if (dentro(caixaObj(o))) refs.push({ tipo: 'obj', camada: ci, o }); });
+      if (ui.vis.colisoes) for (const c of mapa.colisoes) if (dentro(c.t === 'c' ? { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 } : c)) refs.push({ tipo: 'col', o: c });
+    }
+    if (refs.length) definirGrupo(refs);
+  } else if (ui.arr && ui.arr.ret) { // retângulo cheio
+    const a = ui.arr, q = retCelulas(a.cx, a.cy, Math.floor(ui.mouse.wx / mapa.ladrilho), Math.floor(ui.mouse.wy / mapa.ladrilho)), cels = [];
+    for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) cels.push([x, y]);
+    guardar(); preencher(cels, q.x0, q.y0, a.dir);
+  } else if (ui.arr && ui.ferr === 'sel' && !ui.arr.mexeu) pilha.pop(); // só clicou: nada mudou
   const editou = !!ui.arr;
   ui.arr = null; ui.pan = null; atualizarInfo(); if (editou && mapa) montarCamadas();
 });
@@ -403,9 +540,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { ui.espaco = true; e.preventDefault(); return; }
   if (ctrl && k === 'd') { e.preventDefault(); duplicarSel(); return; }
   if (k === 'delete' || k === 'backspace') { apagarSel(); return; }
-  if (k === 'escape') { ui.sel = null; montarSel(); return; }
-  const o = selecionado(), mov = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
-  if (o && mov) { e.preventDefault(); guardar(); const p = e.shiftKey ? mapa.ladrilho : 1; o.x += mov[0] * p; o.y += mov[1] * p; montarSelValores(); return; }
+  if (k === 'escape') { ui.sel = null; ui.grupo = []; montarSel(); return; }
+  if (!ctrl && (k === 'x' || k === 'y' || k === 'z')) { girar(k === 'x' ? 'h' : k === 'y' ? 'v' : 'z'); return; }
+  if (ctrl && k === 'a') { e.preventDefault(); const refs = []; mapa.camadas.forEach((c, ci) => { if (c.tipo === 'objetos' && ci === ui.camada) for (const o of c.itens) refs.push({ tipo: 'obj', camada: ci, o }); }); if (refs.length) definirGrupo(refs); return; }
+  const refs = refsAtuais(), mov = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+  if (refs.length && mov) { e.preventDefault(); guardar(); const p = e.shiftKey ? mapa.ladrilho : 1; for (const r of refs) { r.o.x += mov[0] * p; r.o.y += mov[1] * p; } montarSelValores(); return; }
   if (k === '0') { centralizar(); return; }
   if (!ctrl) { const f = FERR.find(([, , t]) => t.toLowerCase() === k); if (f) trocarFerramenta(f[0]); }
 });
@@ -432,6 +571,14 @@ function montarOpcoes() {
     box.innerHTML = `<h3>Terreno</h3><div class="linha"><select id="mpGradeSel">${(mapa?.grades || []).map((gr, i) => `<option value="${i}" ${i === ui.grade ? 'selected' : ''}>${escHtml(gr.nome)}</option>`).join('')}</select><label>Pincel <input type="number" id="mpGradeTam" min="1" max="15" value="${ui.gradeTam}" style="width:52px"></label></div><span class="dica">Esquerdo pinta, direito apaga.</span>`;
     $('mpGradeSel') && ($('mpGradeSel').onchange = (e) => { ui.grade = +e.target.value; });
     $('mpGradeTam').oninput = (e) => { ui.gradeTam = clamp(+e.target.value || 1, 1, 15); };
+    return;
+  }
+  if (ui.ferr === 'balde' || ui.ferr === 'retangulo') {
+    box.innerHTML = `<h3>Preencher com</h3><label class="linha"><input type="radio" name="mpAlvo" value="ladrilho" ${ui.alvo === 'ladrilho' ? 'checked' : ''}> Ladrilho do pincel (camada ativa)</label>
+      <label class="linha"><input type="radio" name="mpAlvo" value="terreno" ${ui.alvo === 'terreno' ? 'checked' : ''}> Terreno: <select id="mpAlvoGrade">${(mapa?.grades || []).map((gr, i) => `<option value="${i}" ${i === ui.grade ? 'selected' : ''}>${escHtml(gr.nome)}</option>`).join('')}</select></label>
+      <span class="dica">${ui.ferr === 'balde' ? 'Clique: enche a área igual ligada. Direito: esvazia.' : 'Arraste: enche o retângulo. Direito: esvazia.'} O padrão do pincel se repete.</span>`;
+    box.querySelectorAll('input[name=mpAlvo]').forEach((r) => { r.onchange = () => { ui.alvo = r.value; }; });
+    const sg = $('mpAlvoGrade'); if (sg) sg.onchange = (e) => { ui.grade = +e.target.value; ui.alvo = 'terreno'; montarOpcoes(); };
     return;
   }
   if (ui.ferr === 'marcador') {
@@ -516,6 +663,16 @@ function redimensionar(w, h) {
 
 // ------------------------------------------------------------ painel da direita: selecionado
 function montarSel() {
+  if (ui.grupo.length > 1) {
+    const n = { obj: 0, col: 0, mar: 0 }; for (const r of ui.grupo) n[r.tipo]++;
+    $('mpSel').innerHTML = `<b>${ui.grupo.length} escolhidos</b><span class="dica">${[n.obj && `${n.obj} objeto(s)`, n.mar && `${n.mar} marcador(es)`, n.col && `${n.col} colisão(ões)`].filter(Boolean).join(' · ')}</span>
+      <div class="linha"><button id="mpGH" title="X">Espelhar ↔</button><button id="mpGV" title="Y">Espelhar ↕</button><button id="mpGZ" title="Z">Girar 90°</button></div>
+      <div class="linha"><button id="mpSelDup" title="Ctrl+D">Duplicar</button><button id="mpSelApaga" class="perigo" title="Delete">Apagar</button></div>
+      <span class="dica">Arraste qualquer um para mover todos. Setas: 1 px (Shift: uma célula). Shift+clique põe ou tira.</span>`;
+    $('mpGH').onclick = () => girar('h'); $('mpGV').onclick = () => girar('v'); $('mpGZ').onclick = () => girar('z');
+    $('mpSelDup').onclick = duplicarSel; $('mpSelApaga').onclick = apagarSel;
+    return;
+  }
   const box = $('mpSel'), o = selecionado();
   if (!o) { box.innerHTML = '<span class="dica">Nada. Use a ferramenta Selecionar (V) e clique num objeto, marcador ou colisão.</span>'; return; }
   const s = ui.sel, num = (id, rot, v) => `<label>${rot} <input type="number" id="${id}" value="${v}" style="width:58px"></label>`;
@@ -536,6 +693,7 @@ function montarSel() {
     h = o.t === 'c' ? `<b>Colisão redonda</b><div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}${num('mpSelR', 'Raio', o.r)}</div>`
       : `<b>Colisão</b><div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}</div><div class="linha">${num('mpSelW', 'Larg.', o.w)}${num('mpSelH', 'Alt.', o.h)}</div>`;
   }
+  if (s.tipo === 'obj') h += `<div class="linha"><button id="mpGH" class="${o.fh ? 'ativo' : ''}" title="X">Espelhar ↔</button><button id="mpGV" class="${o.fv ? 'ativo' : ''}" title="Y">Espelhar ↕</button><button id="mpGZ" title="Z">Girar 90°${o.rot ? ` (${o.rot * 90}°)` : ''}</button></div>`;
   h += '<div class="linha"><button id="mpSelDup" title="Ctrl+D">Duplicar</button><button id="mpSelApaga" class="perigo" title="Delete">Apagar</button></div>';
   box.innerHTML = h;
   const liga = (id, campo, conv = (v) => Math.round(+v || 0)) => { const el = $(id); if (el) el.onchange = (e) => { guardar(); const v = conv(e.target.value); if (v === undefined) delete o[campo]; else o[campo] = v; }; };
@@ -544,6 +702,7 @@ function montarSel() {
   liga('mpSelTipo', 'tipo', (v) => v.trim() || undefined);
   const ch = $('mpSelChao'); if (ch) ch.onchange = (e) => { guardar(); if (e.target.checked) o.chao = true; else delete o.chao; };
   $('mpSelDup').onclick = duplicarSel; $('mpSelApaga').onclick = apagarSel;
+  if ($('mpGH')) { $('mpGH').onclick = () => girar('h'); $('mpGV').onclick = () => girar('v'); $('mpGZ').onclick = () => girar('z'); }
 }
 function montarSelValores() {
   const o = selecionado(); if (!o) return;
@@ -633,7 +792,7 @@ fcv.addEventListener('wheel', (e) => {
 }, { passive: false });
 function mostrarPincel() {
   const p = ui.pincel;
-  $('mpPincel').textContent = p ? `${p.tipo ? p.tipo + ' · ' : ''}${p.f.split('/').pop()} (${p.sx}, ${p.sy}, ${p.w}×${p.h})` : 'nada';
+  $('mpPincel').textContent = p ? `${p.tipo ? p.tipo + ' · ' : ''}${p.f.split('/').pop()} (${p.sx}, ${p.sy}, ${p.w}×${p.h})${p.fh ? ' ↔' : ''}${p.fv ? ' ↕' : ''}${p.rot ? ` ${p.rot * 90}°` : ''}` : 'nada';
 }
 
 // ------------------------------------------------------------ geral
@@ -667,3 +826,48 @@ window.addEventListener('arte-salva', (e) => {
   if (bib.pecas.some((p) => p.folha === c)) imgs.get(c).then(() => montarPecas()).catch(() => {});
 });
 requestAnimationFrame(quadro); requestAnimationFrame(quadroFolha);
+
+// ------------------------------------------------------------ testar no jogo (sem salvar)
+let teste = null; // { fr }
+async function testarNoJogo() {
+  if (!mapa) { toast('Abra um mapa primeiro.'); return; }
+  const j = await jogoParaMoldura();
+  if (j.erro) { toast(j.erro); return; }
+  $('mpTeste').hidden = false;
+  const box = $('mpTesteMoldura'); box.innerHTML = '';
+  const fr = document.createElement('iframe'); fr.title = 'Teste do mapa'; fr.setAttribute('sandbox', SANDBOX_JOGO);
+  teste = { fr, enviado: false };
+  if (j.src) fr.src = j.src; else fr.srcdoc = j.srcdoc;
+  box.append(fr);
+  $('mpTesteInfo').textContent = `Carregando o jogo com “${mapa.nome || caminho}”…`;
+}
+const enviarTeste = (m) => teste && teste.fr.contentWindow && teste.fr.contentWindow.postMessage(Object.assign({ ponte: 'editor' }, m), '*');
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!teste || e.source !== teste.fr.contentWindow || !m || m.ponte !== 'jogo') return;
+  if (m.tipo === 'ola') { const r = teste.fr.getBoundingClientRect(); enviarTeste({ tipo: 'config', tela: r.height >= r.width ? 'retrato' : 'paisagem', dados: dadosInterface() }); }
+  else if (m.tipo === 'pronto' && !teste.enviado) { teste.enviado = true; enviarTeste({ tipo: 'testarMapa', caminho, mapa: JSON.parse(serializar(mapa)) }); }
+  else if (m.tipo === 'mapaTestado') $('mpTesteInfo').textContent = `Testando “${mapa.nome || caminho}” (sem salvar).`;
+  else if (m.tipo === 'erroMapa') $('mpTesteInfo').textContent = 'Não deu para testar: ' + m.msg;
+});
+$('mpTestar').onclick = testarNoJogo;
+$('mpTesteFechar').onclick = () => { $('mpTeste').hidden = true; $('mpTesteMoldura').innerHTML = ''; teste = null; };
+$('mpTesteDeNovo').onclick = testarNoJogo;
+
+// ------------------------------------------------------------ comandos (Ctrl+K)
+const naAba = () => !$('vistaMapas').hidden;
+const comMapa = () => naAba() && !!mapa;
+registrar([
+  ...FERR.map(([id, nome, t]) => ({ id: 'mp.f.' + id, grupo: 'Mapas', nome: `Ferramenta: ${nome}`, tecla: t, quando: comMapa, fazer: () => trocarFerramenta(id) })),
+  { id: 'mp.salvar', grupo: 'Mapas', nome: 'Salvar mapa', tecla: 'Ctrl+S', quando: comMapa, fazer: salvar },
+  { id: 'mp.novo', grupo: 'Mapas', nome: 'Novo mapa…', quando: naAba, fazer: novo },
+  { id: 'mp.testar', grupo: 'Mapas', nome: 'Testar no jogo', tecla: 'Ctrl+Enter', quando: comMapa, fazer: testarNoJogo },
+  { id: 'mp.girarH', grupo: 'Mapas', nome: 'Espelhar ↔ (escolhidos ou pincel)', tecla: 'X', quando: comMapa, fazer: () => girar('h') },
+  { id: 'mp.girarV', grupo: 'Mapas', nome: 'Espelhar ↕ (escolhidos ou pincel)', tecla: 'Y', quando: comMapa, fazer: () => girar('v') },
+  { id: 'mp.girarZ', grupo: 'Mapas', nome: 'Girar 90° (escolhidos ou pincel)', tecla: 'Z', quando: comMapa, fazer: () => girar('z') },
+  { id: 'mp.dup', grupo: 'Mapas', nome: 'Duplicar escolhidos', tecla: 'Ctrl+D', quando: comMapa, fazer: duplicarSel },
+  { id: 'mp.apagar', grupo: 'Mapas', nome: 'Apagar escolhidos', tecla: 'Delete', quando: comMapa, fazer: apagarSel },
+  { id: 'mp.tudo', grupo: 'Mapas', nome: 'Escolher todos os objetos da camada', tecla: 'Ctrl+A', quando: comMapa, fazer: () => { const ci = ui.camada, k = mapa.camadas[ci]; if (k?.tipo === 'objetos') definirGrupo(k.itens.map((o) => ({ tipo: 'obj', camada: ci, o }))); } },
+  { id: 'mp.ver', grupo: 'Mapas', nome: 'Ver o mapa inteiro', tecla: '0', quando: comMapa, fazer: centralizar },
+]);
+window.addEventListener('keydown', (e) => { if (!$('vistaMapas').hidden && mapa && temCtrl(e) && e.key === 'Enter') { e.preventDefault(); testarNoJogo(); } });

@@ -12,7 +12,7 @@
  * Formato do interface.json:
  *   { "versao": 1,
  *     "retrato":  { "<seletor CSS>": { "dx": 0, "dy": 0, "esc": 1, "cor": "#rrggbb", "fundo": "#rrggbb",
- *                   "painel": "<id>" | "nenhum", "texto": "…", "fonte": 16, "oculto": true,
+ *                   "painel": "<id>" | "nenhum", "texto": "…", "fonte": 16, "oculto": true, "larg": 120, "alt": 40,
  *                   "estados": { "hover": { "cor", "fundo", "painel" }, "ativo": {…}, "desativado": {…}, "foco": {…} } } },
  *     "paisagem": { ... },
  *     "paineis":  { "<id>": { "src": "data:image/png;base64,…", "corte": [cima, direita, baixo, esquerda] } } }
@@ -74,6 +74,7 @@
   window.requestAnimationFrame = (cb) => { if (editando) { fila.push(cb); return 0; } return rafOriginal(cb); };
   function congelar(sim) {
     editando = sim; window.__congelado = sim;
+    if (alcas) alcas.hidden = true; if (guias) guias.innerHTML = '';
     if (!sim) { const f = fila; fila = []; for (const cb of f) rafOriginal(cb); }
     aplicar();
   }
@@ -95,6 +96,8 @@
     if (a.esc && a.esc !== 1) r += `scale:${(+a.esc).toFixed(2)}!important;`;
     if (a.fonte > 0) r += `font-size:${Math.round(+a.fonte)}px!important;`;
     if (a.oculto) r += 'visibility:hidden!important;';
+    if (a.larg > 0) r += `width:${Math.round(a.larg)}px!important;min-width:0!important;max-width:none!important;box-sizing:border-box!important;`;
+    if (a.alt > 0) r += `height:${Math.round(a.alt)}px!important;min-height:0!important;max-height:none!important;box-sizing:border-box!important;`;
     return r + visual(a, paineis);
   }
   function css() {
@@ -111,7 +114,11 @@
       }
       if (rs) s += `@media (orientation:${ori}){${rs}}`;
     }
-    if (editando) s += '*{animation-play-state:paused!important;transition:none!important;pointer-events:auto!important}[data-ponte-sel]{outline:2px dashed #4aa3ff!important;outline-offset:1px}[data-ponte-mira]{outline:1px solid rgba(242,179,61,.9)!important}';
+    if (editando) s += '*{animation-play-state:paused!important;transition:none!important;pointer-events:auto!important}[data-ponte-sel]{outline:2px dashed #4aa3ff!important;outline-offset:1px}[data-ponte-mira]{outline:1px solid rgba(242,179,61,.9)!important}'
+      + '#ponteAlcas{position:fixed;z-index:2147483646;pointer-events:none;outline:1px solid #4aa3ff}#ponteAlcas[hidden]{display:none}#ponteAlcas i{position:absolute;width:8px;height:8px;margin:-5px 0 0 -5px;background:#fff;border:1px solid #2b6cb0;pointer-events:auto}'
+      + '#ponteAlcas i[data-a=nw]{left:0;top:0;cursor:nwse-resize}#ponteAlcas i[data-a=n]{left:50%;top:0;cursor:ns-resize}#ponteAlcas i[data-a=ne]{left:100%;top:0;cursor:nesw-resize}#ponteAlcas i[data-a=e]{left:100%;top:50%;cursor:ew-resize}'
+      + '#ponteAlcas i[data-a=se]{left:100%;top:100%;cursor:nwse-resize}#ponteAlcas i[data-a=s]{left:50%;top:100%;cursor:ns-resize}#ponteAlcas i[data-a=sw]{left:0;top:100%;cursor:nesw-resize}#ponteAlcas i[data-a=w]{left:0;top:50%;cursor:ew-resize}'
+      + '#ponteGuias{position:fixed;inset:0;z-index:2147483645;pointer-events:none}#ponteGuias i{position:absolute;background:#ff3d9a}';
     return s;
   }
   // Textos trocados: só em elementos sem filhos (um botão, um título); reaplica quando o jogo reescreve.
@@ -200,22 +207,32 @@
   }
   const hex = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m || m.length < 3 || (m.length > 3 && +m[3] === 0)) return ''; return '#' + m.slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, '0')).join(''); };
   const valores = (s) => JSON.parse(JSON.stringify(Object.assign({ dx: 0, dy: 0, esc: 1 }, ((dados || {})[tela] || {})[s] || {})));
-  function escolher(el) {
+  // Escolhidos: o principal (sel) e, com Shift+clique, vários (grupo) para mover e alinhar juntos.
+  let grupo = [];
+  function marcarSel() {
     document.querySelectorAll('[data-ponte-sel]').forEach((x) => x.removeAttribute('data-ponte-sel'));
-    document.querySelectorAll('[data-ponte-ver]').forEach((x) => x.removeAttribute('data-ponte-ver'));
-    sel = el ? { el, seletor: seletorDe(el) } : null;
-    if (!el) { enviar({ tipo: 'sel', seletor: null }); return; }
-    el.removeAttribute('data-ponte-mira'); el.setAttribute('data-ponte-sel', '');
-    if (ver) el.setAttribute('data-ponte-ver', ver);
-    const cs = getComputedStyle(el);
+    for (const el of grupo) el.setAttribute('data-ponte-sel', '');
+    desenharAlcas();
+  }
+  function enviarSel() {
+    if (!sel) { enviar({ tipo: 'sel', seletor: null }); return; }
+    const el = sel.el, cs = getComputedStyle(el);
     const botao = /^(BUTTON|A|INPUT|SELECT|SUMMARY)$/.test(el.tagName) || el.getAttribute('role') === 'button' || typeof el.onclick === 'function';
-    enviar({ tipo: 'sel', seletor: sel.seletor, nome: nomeDe(el), valores: valores(sel.seletor), cor: hex(cs.color), fundo: hex(cs.backgroundColor), fonte: Math.round(parseFloat(cs.fontSize) || 0), texto: ((ORIG in el ? el[ORIG] : el.textContent) || '').trim().slice(0, 80), folha: !el.children.length, botao });
+    enviar({ tipo: 'sel', seletor: sel.seletor, nome: nomeDe(el), valores: valores(sel.seletor), cor: hex(cs.color), fundo: hex(cs.backgroundColor), fonte: Math.round(parseFloat(cs.fontSize) || 0), texto: ((ORIG in el ? el[ORIG] : el.textContent) || '').trim().slice(0, 80), folha: !el.children.length, botao, n: grupo.length, larg: Math.round(parseFloat(cs.width) || 0), alt: Math.round(parseFloat(cs.height) || 0) });
+  }
+  function escolher(el, somar = false) {
+    document.querySelectorAll('[data-ponte-ver]').forEach((x) => x.removeAttribute('data-ponte-ver'));
+    if (somar && el) { const i = grupo.indexOf(el); if (i >= 0) grupo.splice(i, 1); else grupo.push(el); el = grupo[grupo.length - 1] || null; }
+    else grupo = el ? [el] : [];
+    sel = el ? { el, seletor: seletorDe(el) } : null;
+    if (el) { el.removeAttribute('data-ponte-mira'); if (ver) el.setAttribute('data-ponte-ver', ver); }
+    marcarSel(); enviarSel();
   }
   function limpar(o) { for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null || (o[k] === '' && k !== 'texto') || o[k] === false) delete o[k]; return o; }
-  function mexer(mud) {
-    if (!sel || !tela) return;
+  function mexerEl(el, mud, lote) {
+    if (!tela) return;
     dados = dados || {}; dados[tela] = dados[tela] || {};
-    const a = valores(sel.seletor);
+    const seletor = seletorDe(el), a = valores(seletor);
     const { estado, arrasto, ...resto } = mud;
     if (estado && ESTADOS[estado]) {
       a.estados = a.estados || {};
@@ -224,35 +241,126 @@
       if (!Object.keys(a.estados).length) delete a.estados;
     } else Object.assign(a, resto);
     a.dx = Math.round(+a.dx || 0); a.dy = Math.round(+a.dy || 0);
+    if (a.larg) a.larg = Math.max(1, Math.round(+a.larg)); if (a.alt) a.alt = Math.max(1, Math.round(+a.alt));
     limpar(a);
     a.esc = Math.max(0.3, Math.min(3, Math.round((a.esc || 1) * 100) / 100));
-    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados;
-    if (vazio) delete dados[tela][sel.seletor]; else dados[tela][sel.seletor] = a;
+    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt;
+    if (vazio) delete dados[tela][seletor]; else dados[tela][seletor] = a;
     aplicar();
-    enviar({ tipo: 'ajuste', seletor: sel.seletor, valores: vazio ? null : a, arrasto: !!arrasto });
+    enviar({ tipo: 'ajuste', seletor, valores: vazio ? null : a, arrasto: !!arrasto, lote: lote || 0 });
   }
-  const alvo = (e) => { const el = e.target; return !el || el.nodeType !== 1 || /^(HTML|BODY|CANVAS)$/.test(el.tagName) ? null : el; };
+  function mexer(mud) { if (sel) { mexerEl(sel.el, mud); desenharAlcas(); } }
+
+  // --- alças de tamanho (8 quadradinhos em volta do escolhido)
+  let alcas = null, guias = null;
+  function desenharAlcas() {
+    if (!alcas) {
+      alcas = document.createElement('div'); alcas.id = 'ponteAlcas'; alcas.hidden = true;
+      alcas.innerHTML = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((k) => `<i data-a="${k}"></i>`).join('');
+      document.documentElement.appendChild(alcas);
+    }
+    const ok = editando && sel && grupo.length === 1 && document.contains(sel.el);
+    alcas.hidden = !ok;
+    if (!ok) return;
+    const r = sel.el.getBoundingClientRect();
+    Object.assign(alcas.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  }
+  // --- guias magnéticas: bordas e meios dos outros elementos e da tela
+  function linhasAlvo(fora) {
+    const xs = [0, innerWidth / 2, innerWidth], ys = [0, innerHeight / 2, innerHeight];
+    let n = 0;
+    for (const el of document.body.querySelectorAll('*')) {
+      if (n > 700) break;
+      if (fora.some((f) => f.contains(el) || el === f)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
+      n++; xs.push(r.left, r.left + r.width / 2, r.right); ys.push(r.top, r.top + r.height / 2, r.bottom);
+    }
+    return { xs, ys };
+  }
+  const uniao = (rs) => { const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top)), d = Math.max(...rs.map((r) => r.right)), b = Math.max(...rs.map((r) => r.bottom)); return { left: l, top: t, right: d, bottom: b, width: d - l, height: b - t }; };
+  function encaixarArrasto(u, ddx, ddy, alvos) {
+    const linhas = [];
+    const melhor = (cands, lista) => { let m = null; for (const c of cands) for (const v of lista) { const d = v - c; if (Math.abs(d) <= 5 && (!m || Math.abs(d) < Math.abs(m.d))) m = { d, v }; } return m; };
+    const mx = melhor([u.left + ddx, u.left + u.width / 2 + ddx, u.right + ddx], alvos.xs);
+    if (mx) { ddx += mx.d; linhas.push({ x: mx.v }); }
+    const my = melhor([u.top + ddy, u.top + u.height / 2 + ddy, u.bottom + ddy], alvos.ys);
+    if (my) { ddy += my.d; linhas.push({ y: my.v }); }
+    return { ddx, ddy, linhas };
+  }
+  function mostrarGuias(linhas) {
+    if (!guias) { guias = document.createElement('div'); guias.id = 'ponteGuias'; document.documentElement.appendChild(guias); }
+    guias.innerHTML = linhas.map((l) => (l.x !== undefined ? `<i style="left:${l.x}px;top:0;width:1px;height:100%"></i>` : `<i style="top:${l.y}px;left:0;height:1px;width:100%"></i>`)).join('');
+  }
+  // --- alinhar e distribuir os escolhidos (um só: em relação ao bloco de fora)
+  function alinhar(modo) {
+    if (!grupo.length) return;
+    const lote = Date.now(), itens = grupo.map((el) => ({ el, r: el.getBoundingClientRect(), v: valores(seletorDe(el)) }));
+    const ref = itens.length === 1 ? (itens[0].el.parentElement || document.body).getBoundingClientRect() : uniao(itens.map((i) => i.r));
+    if (modo === 'distH' || modo === 'distV') {
+      if (itens.length < 3) return;
+      const h = modo === 'distH', ord = itens.sort((a, b) => (h ? a.r.left - b.r.left : a.r.top - b.r.top));
+      const total = ord.reduce((t, i) => t + (h ? i.r.width : i.r.height), 0);
+      const primeiro = ord[0].r, ultimo = ord[ord.length - 1].r;
+      const vao = ((h ? ultimo.right - primeiro.left : ultimo.bottom - primeiro.top) - total) / (ord.length - 1);
+      let pos = h ? primeiro.left : primeiro.top;
+      for (const i of ord) { const d = pos - (h ? i.r.left : i.r.top); mexerEl(i.el, h ? { dx: i.v.dx + d } : { dy: i.v.dy + d }, lote); pos += (h ? i.r.width : i.r.height) + vao; }
+    } else {
+      for (const i of itens) {
+        const r = i.r, d = {
+          esq: [ref.left - r.left, 0], dir: [ref.right - r.right, 0], centroH: [ref.left + ref.width / 2 - (r.left + r.width / 2), 0],
+          topo: [0, ref.top - r.top], base: [0, ref.bottom - r.bottom], centroV: [0, ref.top + ref.height / 2 - (r.top + r.height / 2)],
+        }[modo];
+        if (d) mexerEl(i.el, { dx: i.v.dx + d[0], dy: i.v.dy + d[1] }, lote);
+      }
+    }
+    desenharAlcas(); enviarSel();
+  }
+  function moverGrupo(ddx, ddy) {
+    const lote = Date.now();
+    for (const el of grupo) { const v = valores(seletorDe(el)); mexerEl(el, { dx: v.dx + ddx, dy: v.dy + ddy }, lote); }
+    desenharAlcas(); enviarSel();
+  }
+
+  const alvo = (e) => { const el = e.target; return !el || el.nodeType !== 1 || /^(HTML|BODY|CANVAS)$/.test(el.tagName) || el.closest('#ponteAlcas, #ponteGuias') ? null : el; };
   const bloquear = (e) => { if (!editando) return false; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); return true; };
   window.addEventListener('pointerdown', (e) => {
     if (!bloquear(e)) return;
+    const h = e.target.closest && e.target.closest('#ponteAlcas i');
+    if (h && sel) {
+      const cs = getComputedStyle(sel.el), a = valores(sel.seletor);
+      arr = { modo: 'alca', lado: h.dataset.a, x: e.clientX, y: e.clientY, w: parseFloat(cs.width) || 0, h: parseFloat(cs.height) || 0, dx: a.dx || 0, dy: a.dy || 0, esc: a.esc || 1, mexeu: false };
+      return;
+    }
     const el = alvo(e);
+    if (e.shiftKey && el) { escolher(el, true); arr = null; return; }
     // Clicar dentro do que já está escolhido arrasta o escolhido: escolha a mãe na árvore e arraste por qualquer filho.
-    if (!(el && sel && sel.el.contains(el))) escolher(el);
-    if (sel) { const a = valores(sel.seletor); arr = { x: e.clientX, y: e.clientY, dx: a.dx || 0, dy: a.dy || 0, mexeu: false }; }
+    if (!(el && grupo.some((g) => g.contains(el)))) escolher(el);
+    if (sel) arr = { modo: 'mover', x: e.clientX, y: e.clientY, itens: grupo.map((g) => { const v = valores(seletorDe(g)); return { el: g, dx: v.dx || 0, dy: v.dy || 0, r: g.getBoundingClientRect() }; }), mexeu: false };
   }, true);
   window.addEventListener('pointermove', (e) => {
     if (!editando) return;
     e.preventDefault(); e.stopPropagation();
     const el = alvo(e);
     if (mira !== el) { if (mira) mira.removeAttribute('data-ponte-mira'); mira = el; if (el && !el.hasAttribute('data-ponte-sel')) el.setAttribute('data-ponte-mira', ''); }
-    if (arr && sel && (e.buttons & 1)) {
-      if (!arr.mexeu && Math.abs(e.clientX - arr.x) + Math.abs(e.clientY - arr.y) < 2) return;
-      if (!arr.mexeu) enviar({ tipo: 'inicioArrasto' });
-      arr.mexeu = true;
-      mexer({ dx: arr.dx + (e.clientX - arr.x), dy: arr.dy + (e.clientY - arr.y), arrasto: true });
+    if (!arr || !sel || !(e.buttons & 1)) return;
+    let ddx = e.clientX - arr.x, ddy = e.clientY - arr.y;
+    if (!arr.mexeu && Math.abs(ddx) + Math.abs(ddy) < 2) return;
+    if (!arr.mexeu) { enviar({ tipo: 'inicioArrasto' }); if (arr.modo === 'mover') { arr.alvos = linhasAlvo(arr.itens.map((i) => i.el)); arr.u = uniao(arr.itens.map((i) => i.r)); } }
+    arr.mexeu = true;
+    if (arr.modo === 'alca') {
+      const L = arr.lado, z = arr.esc, m = { arrasto: true };
+      if (L.includes('e')) m.larg = arr.w + ddx / z;
+      if (L.includes('w')) { m.larg = arr.w - ddx / z; m.dx = arr.dx + ddx; }
+      if (L.includes('s')) m.alt = arr.h + ddy / z;
+      if (L.includes('n')) { m.alt = arr.h - ddy / z; m.dy = arr.dy + ddy; }
+      mexer(m); enviarSel(); return;
     }
+    if (!e.altKey) { const s_ = encaixarArrasto(arr.u, ddx, ddy, arr.alvos); ddx = s_.ddx; ddy = s_.ddy; mostrarGuias(s_.linhas); } else mostrarGuias([]);
+    for (const it of arr.itens) mexerEl(it.el, { dx: it.dx + ddx, dy: it.dy + ddy, arrasto: true });
+    desenharAlcas();
   }, true);
-  window.addEventListener('pointerup', (e) => { if (bloquear(e)) arr = null; }, true);
+  window.addEventListener('pointerup', (e) => { if (bloquear(e)) { if (arr && arr.mexeu) enviarSel(); arr = null; mostrarGuias([]); } }, true);
   for (const t of ['click', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick']) {
     window.addEventListener(t, (e) => {
       if (t === 'wheel' && e.ctrlKey && editando) { e.preventDefault(); e.stopPropagation(); enviar({ tipo: 'zoom', delta: e.deltaY }); return; }
@@ -273,6 +381,12 @@
     if (estava) { congelar(true); mandarArvore(); }
     enviar({ tipo: 'telaAberta', nome });
   }
+  // Testar um mapa sem salvar: o jogo registra window.EDITOR_TESTAR_MAPA(mapa, caminho) (espera até 20 s o jogo carregar).
+  async function testarMapa(mapa, caminho) {
+    for (let t = 0; t < 80 && typeof window.EDITOR_TESTAR_MAPA !== 'function'; t++) await new Promise((ok) => setTimeout(ok, 250));
+    if (typeof window.EDITOR_TESTAR_MAPA !== 'function') { enviar({ tipo: 'erroMapa', msg: 'este jogo não sabe testar mapas (falta window.EDITOR_TESTAR_MAPA).' }); return; }
+    try { await window.EDITOR_TESTAR_MAPA(mapa, caminho); enviar({ tipo: 'mapaTestado' }); } catch (err) { enviar({ tipo: 'erroMapa', msg: String(err && err.message || err) }); }
+  }
   // Mostra um elemento escondido (só aqui, para editar).
   function revelar(seletor) {
     let el = null; try { el = document.querySelector(seletor); } catch { return; }
@@ -292,11 +406,14 @@
     else if (m.tipo === 'abrirTela') abrirTela(m.nome);
     else if (m.tipo === 'revelar') revelar(m.seletor);
     else if (m.tipo === 'arquivo') trocarArquivo(m.caminho, m.url);
-    else if (m.tipo === 'dados') { dados = m.dados || {}; aplicar(); if (sel && document.contains(sel.el)) escolher(sel.el); }
+    else if (m.tipo === 'testarMapa') testarMapa(m.mapa, m.caminho);
+    else if (m.tipo === 'dados') { dados = m.dados || {}; aplicar(); if (sel && document.contains(sel.el)) { marcarSel(); enviarSel(); } }
     else if (m.tipo === 'editar') { congelar(!!m.ligado); if (!m.ligado) { escolher(null); if (mira) mira.removeAttribute('data-ponte-mira'); } else mandarArvore(); }
     else if (m.tipo === 'mexer') mexer(m.props || {});
+    else if (m.tipo === 'alinhar') alinhar(m.modo);
+    else if (m.tipo === 'moverGrupo') moverGrupo(m.dx || 0, m.dy || 0);
     else if (m.tipo === 'pai') { const p = sel && sel.el.parentElement; if (p && p.tagName !== 'BODY') escolher(p); }
-    else if (m.tipo === 'escolher') { let el = null; try { el = m.seletor && document.querySelector(m.seletor); } catch { /* inválido */ } escolher(el); }
+    else if (m.tipo === 'escolher') { let el = null; try { el = m.seletor && document.querySelector(m.seletor); } catch { /* inválido */ } escolher(el, !!m.somar); }
     else if (m.tipo === 'ver') { ver = m.estado || ''; if (sel) escolher(sel.el); }
     else if (m.tipo === 'arvore') mandarArvore();
     else if (m.tipo === 'soltar') escolher(null);
