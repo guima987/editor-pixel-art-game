@@ -61,6 +61,18 @@ export function fonteGitHub({ dono, repo, ramo = '', token = '' }) {
       if (j.content?.sha) shas.set(caminho, j.content.sha);
       return j.commit?.html_url || '';
     },
+    // Gravações de um arquivo (mais nova primeiro): [{ sha, data, msg }].
+    async historico(caminho) {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/commits?path=${encodeURIComponent(caminho)}&sha=${encodeURIComponent(ramo)}&per_page=40`, { headers: cab() });
+      if (!r.ok) throw await erro(r, 'Ver as versões');
+      return (await r.json()).map((c) => ({ sha: c.sha, data: c.commit?.committer?.date || c.commit?.author?.date, msg: c.commit?.message || '' }));
+    },
+    // O arquivo como estava numa gravação.
+    async lerEm(caminho, sha) {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/contents/${caminhoUrl(caminho)}?ref=${encodeURIComponent(sha)}`, { headers: cab('application/vnd.github.raw') });
+      if (!r.ok) throw await erro(r, caminho);
+      return new Uint8Array(await r.arrayBuffer());
+    },
     // Último commit que mexeu num arquivo: { sha, data } (para saber quando o jogo foi gerado de novo).
     async ultimoCommit(caminho) {
       const r = await fetch(`${API}/repos/${dono}/${repo}/commits?path=${encodeURIComponent(caminho)}&sha=${encodeURIComponent(ramo)}&per_page=1`, { headers: cab() });

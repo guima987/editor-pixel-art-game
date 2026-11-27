@@ -16,12 +16,14 @@ import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, 
 import { icone } from './icones.js';
 import { registrar } from './comandos.js';
 import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO } from './interface.js';
+import { historico, abrirVersoes } from './versoes.js';
 
 let projeto = null, bib = { pecas: [], marcadores: [] };
 let mapa = null, caminho = '', salvoTxt = '';
 const imgs = new Map(); // caminho -> Promise<Image>
 const prontas = new Map(); // caminho -> Image (já carregada)
-const cv = $('mpCv'), g = cv.getContext('2d');
+const cv = $('mpCv'), gPrincipal = cv.getContext('2d');
+let g = gPrincipal; // o minimapa troca por um instante
 const cam = { x: 0, y: 0, z: 2 };
 const ui = {
   ferr: 'sel', camada: 0, grade: 0, gradeTam: 1, marcador: '', encaixe: true,
@@ -214,16 +216,7 @@ function caixaObj(o) {
   const x0 = Math.min(...xs), y0 = Math.min(...ys);
   return { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 };
 }
-function quadro() {
-  requestAnimationFrame(quadro);
-  if ($('vistaMapas').hidden) return;
-  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0e0f13'; g.fillRect(0, 0, cv.width, cv.height);
-  if (!mapa) return;
-  const T = mapa.ladrilho, W = mapa.largura * T, H = mapa.altura * T;
-  g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, -cam.x * cam.z * dpr, -cam.y * cam.z * dpr);
-  g.imageSmoothingEnabled = false;
+function desenharConteudo(T, W, H) {
   g.fillStyle = mapa.fundo || '#2b3040'; g.fillRect(0, 0, W, H);
   const ter = bib.terrenos || {}, comJogo = ui.vis.jogo && Object.keys(ter).length;
   // Chão de base do jogo (ex.: grama), se a biblioteca disser qual é
@@ -257,6 +250,18 @@ function quadro() {
     for (const c of mapa.colisoes) { g.beginPath(); if (c.t === 'c') g.arc(c.x, c.y, c.r, 0, Math.PI * 2); else g.rect(c.x, c.y, c.w, c.h); g.fill(); }
   }
   if (ui.vis.marcadores) mapa.marcadores.forEach((m, i) => desenharMarcador(m, (ui.sel && ui.sel.tipo === 'mar' && ui.sel.i === i) || ui.grupo.some((r) => r.o === m)));
+}
+function quadro() {
+  requestAnimationFrame(quadro);
+  if ($('vistaMapas').hidden) return;
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0e0f13'; g.fillRect(0, 0, cv.width, cv.height);
+  if (!mapa) return;
+  const T = mapa.ladrilho, W = mapa.largura * T, H = mapa.altura * T;
+  g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, -cam.x * cam.z * dpr, -cam.y * cam.z * dpr);
+  g.imageSmoothingEnabled = false;
+  desenharConteudo(T, W, H);
   // Grade de células
   if (ui.vis.grade && cam.z * T >= 6) {
     g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1 / cam.z; g.beginPath();
@@ -740,6 +745,7 @@ function montarSel() {
     h = o.t === 'c' ? `<b>Colisão redonda</b><div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}${num('mpSelR', 'Raio', o.r)}</div>`
       : `<b>Colisão</b><div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}</div><div class="linha">${num('mpSelW', 'Larg.', o.w)}${num('mpSelH', 'Alt.', o.h)}</div>`;
   }
+  if (s.tipo !== 'col') h += `<h3 style="margin-top:6px">Propriedades (o jogo lê)</h3><div id="mpSelProps"></div><button id="mpSelPropNova">+ Propriedade</button>`;
   if (s.tipo === 'obj') h += `<div class="linha"><button id="mpGH" class="${o.fh ? 'ativo' : ''}" title="X">Espelhar ↔</button><button id="mpGV" class="${o.fv ? 'ativo' : ''}" title="Y">Espelhar ↕</button><button id="mpGZ" title="Z">Girar 90°${o.rot ? ` (${o.rot * 90}°)` : ''}</button></div>`;
   h += '<div class="linha"><button id="mpSelDup" title="Ctrl+D">Duplicar</button><button id="mpSelApaga" class="perigo" title="Delete">Apagar</button></div>';
   box.innerHTML = h;
@@ -749,6 +755,7 @@ function montarSel() {
   liga('mpSelTipo', 'tipo', (v) => v.trim() || undefined);
   const ch = $('mpSelChao'); if (ch) ch.onchange = (e) => { guardar(); if (e.target.checked) o.chao = true; else delete o.chao; };
   $('mpSelDup').onclick = duplicarSel; $('mpSelApaga').onclick = apagarSel;
+  if ($('mpSelProps')) montarPropsObj(o);
   if ($('mpGH')) { $('mpGH').onclick = () => girar('h'); $('mpGV').onclick = () => girar('v'); $('mpGZ').onclick = () => girar('z'); }
 }
 function montarSelValores() {
@@ -888,12 +895,13 @@ requestAnimationFrame(quadro); requestAnimationFrame(quadroFolha);
 let teste = null; // { fr }
 async function testarNoJogo() {
   if (!mapa) { toast('Abra um mapa primeiro.'); return; }
-  const j = await jogoParaMoldura();
+  const vila = mapa.props.tipo === 'vila';
+  const j = await jogoParaMoldura(undefined, vila ? `<script>window.MAPAS_EDITOR=${JSON.stringify({ [mapa.props.id || 'vila']: JSON.parse(serializar(mapa)) }).replace(/</g, '\\u003c')};<\/script>` : '');
   if (j.erro) { toast(j.erro); return; }
   $('mpTeste').hidden = false;
   const box = $('mpTesteMoldura'); box.innerHTML = '';
   const fr = document.createElement('iframe'); fr.title = 'Teste do mapa'; fr.setAttribute('sandbox', SANDBOX_JOGO);
-  teste = { fr, enviado: false };
+  teste = { fr, enviado: vila };
   if (j.src) fr.src = j.src; else fr.srcdoc = j.srcdoc;
   box.append(fr);
   $('mpTesteInfo').textContent = `Carregando o jogo com “${mapa.nome || caminho}”…`;
@@ -904,6 +912,7 @@ window.addEventListener('message', (e) => {
   if (!teste || e.source !== teste.fr.contentWindow || !m || m.ponte !== 'jogo') return;
   if (m.tipo === 'ola') { const r = teste.fr.getBoundingClientRect(); enviarTeste({ tipo: 'config', tela: r.height >= r.width ? 'retrato' : 'paisagem', dados: dadosInterface() }); }
   else if (m.tipo === 'pronto' && !teste.enviado) { teste.enviado = true; enviarTeste({ tipo: 'testarMapa', caminho, mapa: JSON.parse(serializar(mapa)) }); }
+  else if (m.tipo === 'pronto' && teste.enviado) $('mpTesteInfo').textContent = `Jogo novo com a vila “${mapa.nome || caminho}” (sem salvar).`;
   else if (m.tipo === 'mapaTestado') $('mpTesteInfo').textContent = `Testando “${mapa.nome || caminho}” (sem salvar).`;
   else if (m.tipo === 'erroMapa') $('mpTesteInfo').textContent = 'Não deu para testar: ' + m.msg;
 });
@@ -931,7 +940,7 @@ window.addEventListener('keydown', (e) => { if (!$('vistaMapas').hidden && mapa 
 
 // ------------------------------------------------------------ carimbo: copiar um pedaço do mapa e colar (até em outro mapa)
 // Leva os objetos, marcadores e colisões escolhidos e, se a escolha foi por retângulo, os ladrilhos e terrenos dele.
-function copiarPedaco() {
+function copiarPedaco(quieto = false) {
   if (!mapa) return;
   const T = mapa.ladrilho, refs = refsAtuais(), q = ui.ultimaCaixa;
   if (!refs.length && !q) { toast('Escolha um pedaço com Selecionar: arraste no vazio por cima dele.'); return; }
@@ -949,7 +958,7 @@ function copiarPedaco() {
     for (const gr of mapa.grades) { const v = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) v.push(x >= 0 && y >= 0 && x < mapa.largura && y < mapa.altura ? gr.v[y * mapa.largura + x] : 0); if (v.some(Boolean)) clip.grades.push({ nome: gr.nome, cor: gr.cor, v }); }
   }
   ui.clip = clip;
-  toast(`Copiado: ${clip.objetos.length} objeto(s), ${clip.ladrilhos.length} ladrilho(s)${clip.grades.length ? ', terreno' : ''}. Ctrl+V cola (até em outro mapa).`);
+  if (!quieto) toast(`Copiado: ${clip.objetos.length} objeto(s), ${clip.ladrilhos.length} ladrilho(s)${clip.grades.length ? ', terreno' : ''}. Ctrl+V cola (até em outro mapa).`);
 }
 function camadaPorNome(nome, tipo, frente) {
   let i = mapa.camadas.findIndex((k) => k.nome === nome && k.tipo === tipo);
@@ -984,3 +993,101 @@ registrar([
   { id: 'mp.colar', grupo: 'Mapas', nome: 'Colar pedaço (carimbo)', tecla: 'Ctrl+V', quando: () => comMapa() && !!ui.clip, fazer: () => { ui.colando = true; } },
   { id: 'mp.visual', grupo: 'Mapas', nome: 'Terreno com o desenho do jogo / em cores', quando: comMapa, fazer: () => { ui.vis.jogo = !ui.vis.jogo; montarCamadas(); } },
 ]);
+
+// ------------------------------------------------------------ propriedades livres de um objeto ou marcador
+function montarPropsObj(o) {
+  const box = $('mpSelProps'); box.innerHTML = '';
+  for (const [k, v] of Object.entries(o.props || {})) {
+    const d = document.createElement('div'); d.className = 'campo';
+    d.innerHTML = `<label title="${escHtml(k)}">${escHtml(k)}</label><div class="linha"><input type="text" value="${escHtml(typeof v === 'string' ? v : JSON.stringify(v))}" style="flex:1;min-width:0"><button class="mini" title="Tirar">✕</button></div>`;
+    d.querySelector('input').onchange = (e) => { guardar(); let val = e.target.value; try { if (/^(-?\d+(\.\d+)?|true|false|null|\[.*\]|\{.*\})$/.test(val)) val = JSON.parse(val); } catch { /* texto */ } o.props[k] = val; };
+    d.querySelector('button').onclick = () => { guardar(); delete o.props[k]; if (!Object.keys(o.props).length) delete o.props; montarPropsObj(o); };
+    box.append(d);
+  }
+  $('mpSelPropNova').onclick = () => { const k = prompt('Nome da propriedade (ex.: madeira, nivel, leva_para):'); if (!k) return; guardar(); o.props = o.props || {}; o.props[k] = ''; montarPropsObj(o); };
+}
+
+// ------------------------------------------------------------ pré-fabricados (editor/prefabs.json): grupos salvos para reusar
+let prefabs = [];
+const arqPrefabs = () => (projeto && projeto.cfg.prefabs) || 'editor/prefabs.json';
+async function lerPrefabs() {
+  prefabs = [];
+  if (projeto && projeto.arquivos.some((a) => a.caminho === arqPrefabs())) { try { prefabs = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(arqPrefabs()))) || []; } catch { prefabs = []; } }
+  montarPrefabs();
+}
+async function gravarPrefabs() {
+  if (!projeto.fonte.podeGravar) { toast('Só leitura: coloque um token na aba Projeto.'); return; }
+  try { await projeto.fonte.gravar(arqPrefabs(), JSON.stringify(prefabs, null, 1) + '\n', 'Editor: pré-fabricados dos mapas'); if (!projeto.arquivos.some((a) => a.caminho === arqPrefabs())) projeto.arquivos.push({ caminho: arqPrefabs(), tamanho: 0 }); } catch (e) { toast('Não deu para salvar: ' + e.message); }
+}
+function montarPrefabs() {
+  const box = $('mpPrefabs'); box.innerHTML = prefabs.length ? '' : '<p class="dica">Nenhum ainda. Escolha vários objetos (ou arraste um retângulo com Selecionar) e salve como pré-fabricado.</p>';
+  prefabs.forEach((p, i) => {
+    const l = document.createElement('div'); l.className = 'mp-camada';
+    l.innerHTML = `<span class="rot"></span><small>${p.clip.objetos.length} obj.${p.clip.ladrilhos.length ? ` · ${p.clip.ladrilhos.length} lad.` : ''}</small><button class="mini" title="Apagar">✕</button>`;
+    l.querySelector('.rot').textContent = p.nome;
+    l.onclick = () => { if (!mapa) return; ui.clip = p.clip; ui.colando = true; toast(`“${p.nome}”: clique no mapa para pôr. Esc termina.`); };
+    l.querySelector('button').onclick = async (e) => { e.stopPropagation(); if (!confirm(`Apagar o pré-fabricado “${p.nome}”?`)) return; prefabs.splice(i, 1); montarPrefabs(); await gravarPrefabs(); };
+    box.append(l);
+  });
+}
+$('mpPrefabNovo').onclick = async () => {
+  if (!mapa) return;
+  const antes = ui.clip; copiarPedaco(true);
+  if (!ui.clip || ui.clip === antes) return;
+  const nome = prompt('Nome do pré-fabricado (ex.: acampamento):'); if (!nome) { ui.clip = antes; return; }
+  prefabs.push({ nome, clip: ui.clip }); montarPrefabs(); await gravarPrefabs(); toast(`Pré-fabricado “${nome}” salvo.`);
+};
+
+// ------------------------------------------------------------ minimapa: o mapa inteiro pequeno; clique leva a vista
+const mini = $('mpMini'), gMini = mini.getContext('2d');
+let fotoMini = null;
+function desenharMini() {
+  if ($('vistaMapas').hidden || !mapa || mini.hidden) return;
+  const T = mapa.ladrilho, W = mapa.largura * T, H = mapa.altura * T, s = Math.min(180 / W, 130 / H);
+  const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+  if (!fotoMini || fotoMini.width !== w || fotoMini.height !== h) { fotoMini = document.createElement('canvas'); fotoMini.width = w; fotoMini.height = h; }
+  const gf = fotoMini.getContext('2d'); gf.setTransform(s, 0, 0, s, 0, 0); gf.imageSmoothingEnabled = false;
+  const guardaG = g; g = gf; try { desenharConteudo(T, W, H); } finally { g = guardaG; }
+  mini.width = w; mini.height = h; gMini.drawImage(fotoMini, 0, 0);
+  const r = cv.getBoundingClientRect();
+  gMini.strokeStyle = '#f2b33d'; gMini.lineWidth = 1.5; gMini.strokeRect(cam.x * s, cam.y * s, r.width / cam.z * s, r.height / cam.z * s);
+}
+setInterval(desenharMini, 300);
+function irMini(e) { const r = mini.getBoundingClientRect(), T = mapa.ladrilho, s = mini.width / (mapa.largura * T), c = cv.getBoundingClientRect(); cam.x = (e.clientX - r.left) / s - c.width / 2 / cam.z; cam.y = (e.clientY - r.top) / s - c.height / 2 / cam.z; desenharMini(); }
+mini.addEventListener('pointerdown', (e) => { if (!mapa) return; mini.setPointerCapture(e.pointerId); irMini(e); mini.onpointermove = (ev) => { if (ev.buttons & 1) irMini(ev); }; });
+$('mpMiniChave').onclick = () => { mini.hidden = !mini.hidden; $('mpMiniChave').textContent = mini.hidden ? '▣' : '▢'; };
+
+// ------------------------------------------------------------ mapa da vila: importar a vila do começo do jogo
+async function importarVila() {
+  if (sujo() && !confirm('O mapa aberto tem mudanças não salvas. Continuar?')) return;
+  const j = await jogoParaMoldura(); if (j.erro) { toast(j.erro); return; }
+  toast('Abrindo o jogo para pegar a vila do começo…');
+  const fr = document.createElement('iframe'); fr.setAttribute('sandbox', SANDBOX_JOGO); fr.style.cssText = 'position:fixed;left:-2000px;top:0;width:844px;height:390px;';
+  document.body.append(fr);
+  const fim = (msg) => { window.removeEventListener('message', ouvir); fr.remove(); if (msg) toast(msg); };
+  const ouvir = (e) => {
+    const m = e.data; if (e.source !== fr.contentWindow || !m || m.ponte !== 'jogo') return;
+    if (m.tipo === 'ola') fr.contentWindow.postMessage({ ponte: 'editor', tipo: 'config', tela: 'paisagem', dados: {} }, '*');
+    else if (m.tipo === 'pronto') fr.contentWindow.postMessage({ ponte: 'editor', tipo: 'exportarVila' }, '*');
+    else if (m.tipo === 'vilaExportada') {
+      mapa = preparar(m.mapa); caminho = (pastas()[0] || 'mapas/') + 'vila.json'; salvoTxt = projeto.arquivos.some((a) => a.caminho === caminho) ? '' : '';
+      pilha.length = 0; refazer.length = 0; ui.sel = null; ui.grupo = []; ui.camada = Math.max(0, mapa.camadas.findIndex((k) => k.tipo === 'objetos'));
+      for (const f of mapa.folhas) imagem(f);
+      centralizar(); montarTudo();
+      fim(`Vila importada (${mapa.largura}×${mapa.altura}). Mexa e salve: um jogo novo começa com ela.`);
+    } else if (m.tipo === 'erroMapa') fim('Não deu: ' + m.msg);
+  };
+  window.addEventListener('message', ouvir);
+  if (j.src) fr.src = j.src; else fr.srcdoc = j.srcdoc;
+  setTimeout(() => { if (fr.isConnected) fim('O jogo não respondeu (ele precisa de window.EDITOR_EXPORTAR_VILA).'); }, 40000);
+}
+$('mpVila').onclick = importarVila;
+$('mpVersoes').onclick = () => { if (!mapa || !caminho) return; abrirVersoes(caminho, async (texto) => { mapa = preparar(JSON.parse(texto)); pilha.length = 0; refazer.length = 0; ui.sel = null; ui.grupo = []; centralizar(); montarTudo(); toast('Versão antiga aberta. Salve para ela voltar a valer.'); }); };
+
+registrar([
+  { id: 'mp.prefab', grupo: 'Mapas', nome: 'Salvar escolhidos como pré-fabricado', quando: comMapa, fazer: () => $('mpPrefabNovo').click() },
+  { id: 'mp.mini', grupo: 'Mapas', nome: 'Minimapa: mostrar/esconder', quando: comMapa, fazer: () => $('mpMiniChave').click() },
+  { id: 'mp.vila', grupo: 'Mapas', nome: 'Importar a vila do jogo', quando: naAba, fazer: importarVila },
+  { id: 'mp.versoes', grupo: 'Mapas', nome: 'Versões anteriores deste mapa…', quando: comMapa, fazer: () => $('mpVersoes').click() },
+]);
+window.addEventListener('projeto-pixel', () => lerPrefabs());

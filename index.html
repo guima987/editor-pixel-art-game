@@ -184,6 +184,25 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 .px-camada .olho.fechado { opacity: .35; }
 .px-camada .trava { opacity: .35; }
 .px-camada .trava.ativo { opacity: 1; }
+.anim-previa { width: 96px; height: 96px; image-rendering: pixelated; border: 1px solid var(--borda); border-radius: 6px; background: var(--bg); }
+.fita-quadros { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+.fita-quadros .quadro { position: relative; padding: 2px; background: var(--bg); flex: none; }
+.fita-quadros .quadro.ativo { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
+.fita-quadros .quadro canvas { width: 36px; height: 36px; image-rendering: pixelated; display: block; }
+.fita-quadros .quadro span { position: absolute; right: 2px; bottom: 1px; font: 9px var(--mono); color: var(--fraco); }
+.mp-mini { position: absolute; right: 8px; bottom: 8px; border: 1px solid var(--borda); border-radius: 4px; background: #0e0f13; image-rendering: pixelated; cursor: pointer; box-shadow: 0 4px 12px #0008; }
+.mp-mini[hidden] { display: none; }
+.mp-mini-chave { position: absolute; right: 8px; top: 8px; padding: 2px 7px; font-size: 12px; }
+.versoes { list-style: none; margin: 0; padding: 6px; max-height: 60vh; overflow-y: auto; }
+.versoes li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid var(--borda); font-size: 12px; }
+.versoes li span { flex: 1; color: var(--fraco); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.versoes li em { color: var(--acento); font-style: normal; font-size: 11px; }
+.atalhos { list-style: none; margin: 0; padding: 6px; max-height: 60vh; overflow-y: auto; }
+.atalhos li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1px solid var(--borda); font-size: 12px; }
+.atalhos li .grupo { color: var(--fraco); min-width: 70px; font-size: 11px; }
+.atalhos li .nome { flex: 1; }
+.atalhos li button { font-size: 11px; padding: 2px 8px; min-width: 70px; }
+.atalhos li button.mini { min-width: 0; }
 .estados { display: flex; flex-wrap: wrap; gap: 3px; }
 .estados button { padding: 3px 6px; font-size: 11px; }
 .if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
@@ -247,7 +266,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <button id="abaDados">Dados</button>
     </nav>
     <span class="espaco"></span>
-    <button id="abrirPaleta" title="Paleta de comandos (Ctrl+K)">⌘ Comandos <kbd>Ctrl+K</kbd></button>
+    <button id="abrirPaleta" title="Paleta de comandos (Ctrl+K)">⌘ Comandos <kbd>Ctrl+K</kbd></button><button id="abrirAtalhos" title="Mudar os atalhos do teclado">⌨</button>
     <span class="pub" id="pubEstado" hidden role="status"></span>
     <span id="estado">Nenhum projeto aberto</span>
   </header>
@@ -321,7 +340,8 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><button id="pxEspelharH">Espelhar ↔</button><button id="pxEspelharV">Espelhar ↕</button><button id="pxGirar">Girar 90°</button></div>
         <div class="linha"><label>Tela</label><input type="number" id="pxLarg" min="1" max="2048" style="width:58px" aria-label="Largura"> × <input type="number" id="pxAlt" min="1" max="2048" style="width:58px" aria-label="Altura"></div>
         <div class="linha"><select id="pxAncora" aria-label="Âncora"><option value="0,0">Âncora: topo-esq.</option><option value="0.5,0.5">Âncora: centro</option><option value="0.5,1">Âncora: base</option><option value="0,1">Âncora: base-esq.</option></select><button id="pxTela">Mudar tela</button></div>
-        <div class="linha"><button id="pxEscalar">Redimensionar arte…</button></div>
+        <div class="linha"><button id="pxEscalar">Redimensionar arte…</button><button id="pxAjustarCores" title="Matiz, saturação e brilho (Ctrl+U)">Ajustar cores…</button></div>
+        <div class="linha"><button id="pxCarimbo" title="A seleção vira um pincel/carimbo (Ctrl+B)">Seleção vira pincel</button></div>
         <div class="linha"><button id="pxContorno" title="Contorno de 1 pixel em volta da arte, na cor 1">Contorno</button><label class="dica" title="Contorno também nas diagonais"><input type="checkbox" id="pxContorno8"> diagonais</label><button id="pxSombra" title="Sombra 1 pixel para baixo e para a direita, na cor 2">Sombra ↘</button></div>
       </div>
     </aside>
@@ -341,9 +361,20 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><button id="pxPrevia" title="Janela que mostra a arte ao vivo numa cena ou no jogo">▣ Prévia ao vivo</button></div>
       </div>
       <div class="grupo">
-        <div class="linha"><button class="primario" id="pxSalvar" title="Ctrl+S">Salvar</button><button id="pxSalvarComo" title="Ctrl+Shift+S">Salvar como…</button><button id="pxNova">Nova arte…</button></div>
+        <div class="linha"><button class="primario" id="pxSalvar" title="Ctrl+S">Salvar</button><button id="pxSalvarComo" title="Ctrl+Shift+S">Salvar como…</button><button id="pxNova">Nova arte…</button><button id="pxVersoes" title="Voltar a uma versão salva antes">Versões…</button></div>
         <span class="dica" id="pxInfoSalvo"></span>
         <div class="grupo" id="pxNota" hidden></div>
+      </div>
+      <div class="grupo">
+        <h3>Animação</h3>
+        <label class="linha dica"><input type="checkbox" id="pxAnimLigar"> Esta arte é uma folha de sprites (quadros)</label>
+        <div id="pxAnim" class="grupo" hidden>
+          <div class="linha"><label>Quadro <input type="number" class="num" id="pxQw" min="1"></label>×<input type="number" class="num" id="pxQh" min="1" aria-label="Altura do quadro"><label>fps <input type="number" class="num" id="pxFps" min="1" max="60"></label><select id="pxLinha" aria-label="Linha da folha" hidden></select></div>
+          <div class="linha"><canvas id="pxAnimPrevia" width="96" height="96" class="anim-previa"></canvas><div class="grupo" style="gap:4px"><span class="dica" id="pxQuadroInfo"></span><div class="linha"><button id="pxQAnt" title="Anterior (,)">◀</button><button id="pxTocar">▶ Tocar</button><button id="pxQProx" title="Próximo (.)">▶</button></div><label class="dica"><input type="checkbox" id="pxOnion"> Onion skin</label></div></div>
+          <div class="fita-quadros" id="pxQuadros"></div>
+          <div class="linha"><button id="pxQDup" title="Copia o quadro atual logo depois">Duplicar</button><button id="pxQNovo">+ Vazio</button><button id="pxQEsq" title="Mover para trás">←</button><button id="pxQDir" title="Mover para frente">→</button><button id="pxQApagar" class="perigo">Apagar</button></div>
+          <div class="linha"><button id="pxAnimSalvar" title="Guarda o tamanho dos quadros e a velocidade">Guardar quadros e fps</button></div>
+        </div>
       </div>
       <div class="grupo">
         <h3>Camadas</h3>
@@ -370,7 +401,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <span class="if-modo" id="ifModo"></span>
         <div class="linha"><button class="primario" id="ifEditar">Editar interface</button><button id="ifParar" hidden>Voltar a jogar</button></div>
         <div class="linha"><button id="ifDesfazer" title="Desfazer (Ctrl+Z)" disabled>↶ Desfazer</button><button id="ifRefazer" title="Refazer (Ctrl+Y)" disabled>↷ Refazer</button></div>
-        <div class="linha"><button class="primario" id="ifSalvar" disabled>Salvar no projeto</button><button id="ifDescartar" disabled>Descartar</button></div>
+        <div class="linha"><button class="primario" id="ifSalvar" disabled>Salvar no projeto</button><button id="ifDescartar" disabled>Descartar</button><button id="ifVersoes" title="Voltar a uma versão salva antes">Versões…</button></div>
         <span class="dica" id="ifConta"></span>
       </div>
       <div class="grupo">
@@ -420,6 +451,17 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
           <div class="linha"><label>X <input type="number" class="num" id="ifDx"></label><label>Y <input type="number" class="num" id="ifDy"></label><label>Tam. <input type="number" class="num" id="ifEsc" step="0.05" min="0.3" max="3"></label></div>
           <div class="linha"><label>Larg. <input type="number" class="num" id="ifLarg" min="1"></label><label>Alt. <input type="number" class="num" id="ifAlt" min="1"></label><button id="ifTamAuto" title="Volta ao tamanho do jogo">auto</button></div>
           <label class="linha dica"><input type="checkbox" id="ifOculto"> Esconder</label>
+        </div>
+        <div class="grupo">
+          <h3>Estilo</h3>
+          <div class="linha"><select id="ifEstilo" aria-label="Estilo" style="flex:1;min-width:0"></select></div>
+          <div class="linha"><button id="ifEstiloNovo" title="Cria um estilo com a aparência deste elemento">+ Estilo deste</button><button id="ifEstiloAtualizar" title="O estilo escolhido passa a ter a aparência deste elemento">Atualizar estilo</button><button id="ifEstiloApagar" class="perigo" title="Apagar o estilo">✕</button></div>
+          <span class="dica" id="ifEstiloInfo"></span>
+        </div>
+        <div class="grupo">
+          <h3>Animação</h3>
+          <div class="linha"><label>Ao aparecer <select id="ifAnimAbrir"><option value="">nenhuma</option><option value="aparecer">aparecer</option><option value="crescer">crescer</option><option value="subir">subir</option><option value="descer">descer</option><option value="deslizar">deslizar</option><option value="pulo">pulo</option></select></label></div>
+          <div class="linha"><label>Ao apertar <select id="ifAnimToque"><option value="">nenhuma</option><option value="apertar">apertar</option><option value="pulo">pulo</option><option value="tremer">tremer</option><option value="brilho">brilho</option></select></label><button id="ifAnimVer">▶ Ver</button></div>
         </div>
         <div class="grupo">
           <h3>Âncora</h3>
@@ -473,7 +515,8 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <h3>Mapa</h3>
         <select id="mpLista" aria-label="Mapa"></select>
         <div class="linha"><button class="primario" id="mpSalvar" title="Ctrl+S">Salvar mapa</button><button id="mpNovo">Novo mapa</button></div>
-        <div class="linha"><button id="mpTestar" title="Abre o jogo com este mapa, sem salvar (Ctrl+Enter)">▶ Testar no jogo</button></div>
+        <div class="linha"><button id="mpTestar" title="Abre o jogo com este mapa, sem salvar (Ctrl+Enter)">▶ Testar no jogo</button><button id="mpVersoes" title="Voltar a uma versão salva antes">Versões…</button></div>
+        <div class="linha"><button id="mpVila" title="Traz a vila do começo do jogo para editar (mapas/vila.json)">Importar a vila do jogo</button></div>
         <span class="dica" id="mpInfo"></span>
       </div>
       <div class="grupo">
@@ -492,6 +535,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
     <div class="centro">
       <canvas class="trabalho" id="mpCv" aria-label="Mapa"></canvas>
       <div class="rodape-centro" id="mpRodape"></div>
+      <canvas class="mp-mini" id="mpMini" title="Minimapa: clique para ir"></canvas><button class="mp-mini-chave" id="mpMiniChave" title="Minimapa">▢</button>
       <div class="vazio" id="mpVazio" style="position:absolute;inset:0">Escolha um mapa à esquerda ou crie um novo. Os mapas ficam em arquivos .json do projeto (pasta “mapas/”).</div>
     </div>
     <aside class="dir">
@@ -501,6 +545,11 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       </div>
       <div class="grupo">
         <h3>Pincel: <span id="mpPincel" class="dica" style="text-transform:none;letter-spacing:0"></span></h3>
+        <h3>Pré-fabricados</h3>
+        <div class="mp-camadas" id="mpPrefabs"></div>
+        <div class="linha"><button id="mpPrefabNovo" title="Salva os escolhidos (ou o retângulo escolhido) para reusar">+ Salvar escolhidos</button></div>
+      </div>
+      <div class="grupo">
         <h3>Peças do jogo</h3>
         <input type="text" id="mpBuscaPeca" placeholder="Buscar peça…" aria-label="Buscar peça">
         <div class="mp-pecas" id="mpPecas"></div>
@@ -573,6 +622,23 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
   <div class="pv-cab"><b>Teste do mapa</b><span class="dica" id="mpTesteInfo"></span><span style="flex:1"></span><button id="mpTesteDeNovo">Testar de novo</button><button id="mpTesteFechar" aria-label="Fechar">✕</button></div>
   <div class="pv-moldura" id="mpTesteMoldura"></div>
 </div>
+<div class="modal" id="modalCores" hidden><div class="caixa" style="width:min(460px,100%)" role="dialog" aria-labelledby="cjTitulo"><div class="cab"><b id="cjTitulo">Ajustar cores</b></div>
+  <div class="grupo" style="padding:12px">
+    <div class="campo"><label for="cjMatiz">Matiz</label><div class="linha"><input type="range" id="cjMatiz" min="-180" max="180" value="0" style="flex:1"><span class="dica" id="cjMatizTxt"></span></div></div>
+    <div class="campo"><label for="cjSat">Saturação</label><div class="linha"><input type="range" id="cjSat" min="-100" max="100" value="0" style="flex:1"><span class="dica" id="cjSatTxt"></span></div></div>
+    <div class="campo"><label for="cjBrilho">Brilho</label><div class="linha"><input type="range" id="cjBrilho" min="-100" max="100" value="0" style="flex:1"><span class="dica" id="cjBrilhoTxt"></span></div></div>
+    <div class="campo"><label for="cjOnde">Onde</label><select id="cjOnde"><option value="esta">Nesta arte (na camada ativa; com seleção, só nela)</option><option value="varias">Em várias artes de uma vez</option></select></div>
+    <div class="campo"><label for="cjFiltro">Artes com</label><div class="linha"><input type="text" id="cjFiltro" placeholder="parte do caminho, ex.: inimigos/slime" style="flex:1"><span class="dica" id="cjConta"></span></div></div>
+    <div class="campo"><label for="cjSufixo">Cópia</label><input type="text" id="cjSufixo" placeholder="vazio = grava por cima; ex.: _vermelho = salva cópias"></div>
+    <span class="dica">A arte aberta mostra a prévia. Em várias artes, cada uma é gravada no projeto (por cima ou como cópia com o sufixo).</span>
+  </div>
+  <div class="pe"><span style="flex:1"></span><button id="cjCancelar">Cancelar</button><button class="primario" id="cjOk">Aplicar</button></div></div></div>
+<div class="modal" id="modalVersoes" hidden><div class="caixa" style="width:min(560px,100%)" role="dialog" aria-labelledby="versoesTitulo"><div class="cab"><b id="versoesTitulo">Versões anteriores</b><code id="versoesNome" style="flex:1;overflow:hidden;text-overflow:ellipsis"></code><button id="versoesFechar">Fechar</button></div>
+  <ul class="versoes" id="versoesLista"></ul>
+  <div class="pe"><span class="dica">Cada gravação no GitHub é uma versão. Abrir não muda nada até você salvar.</span></div></div></div>
+<div class="modal" id="modalAtalhos" hidden><div class="caixa" style="width:min(640px,100%)" role="dialog" aria-labelledby="atalhosTitulo"><div class="cab"><b id="atalhosTitulo">Atalhos do teclado</b><input type="text" id="atalhosBusca" placeholder="Buscar comando…" style="flex:1"><button id="atalhosFechar">Fechar</button></div>
+  <ul class="atalhos" id="atalhosLista"></ul>
+  <div class="pe"><span class="dica" style="flex:1">“definir” e aperte a combinação (Esc cancela). O seu atalho vale por cima do padrão. Fica guardado neste navegador.</span><button id="atalhosZerar">Tudo ao padrão</button></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="src/app.js"></script>
 </body>

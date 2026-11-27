@@ -44,9 +44,24 @@ Feito primeiro para computador (mouse e teclado). Ordem: um pouco de cada aba em
 - [x] Fonte (do jogo ou comuns), negrito, espaço entre letras, contorno e sombra do texto
 - [x] Criar elementos novos: texto, botão, painel e imagem
 
-## Rodada 3
-**Pixel art**: animação (quadros e linha do tempo, onion skin, tocar com fps, folha de sprites) · sombreamento pela paleta ·
-pincel personalizado (carimbo da seleção) · ajustar cores (matiz, saturação, brilho, trocar cor em várias artes)
-**Mapas**: propriedades livres por objeto · pré-fabricados (grupo salvo e reusado) · minimapa · mapa da vila (lotes e castelo)
-**Interface**: temas e estilos reutilizáveis · animações de UI (abrir janela, apertar botão)
-**Geral**: atalhos editáveis · versões anteriores (histórico de commits) de artes, mapas e interface
+## Rodada 3 (feita)
+**Pixel art**
+- [x] Animação: folha de sprites em quadros (largura × altura), linha da folha, onion skin, tocar com fps, duplicar/vazio/apagar/mover quadros (guardado em editor/animacoes.json)
+- [x] Sombrear pela paleta (S): esquerdo clareia, direito escurece, na cor vizinha do mesmo tom
+- [x] Pincel da seleção (Ctrl+B e ferramenta T): a seleção vira carimbo
+- [x] Ajustar cores (Ctrl+U): matiz, saturação, brilho; nesta arte ou em várias (por cima ou cópias com sufixo)
+
+**Mapas**
+- [x] Propriedades livres por objeto e marcador
+- [x] Pré-fabricados (editor/prefabs.json)
+- [x] Minimapa (clique leva a vista)
+- [x] Mapa da vila: importar a vila do começo do jogo, editar, testar num jogo novo e salvar em mapas/vila.json
+
+**Interface**
+- [x] Estilos (temas): visual com nome usado por vários elementos; mudar o estilo muda todos
+- [x] Animações de interface: ao aparecer e ao apertar, com prévia
+- [x] Medidas de distância até o bloco de fora ao arrastar (pendente da rodada 1)
+
+**Geral**
+- [x] Atalhos editáveis (⌨ no topo ou Ctrl+K → "Atalhos")
+- [x] Versões anteriores de artes, mapas e interface (histórico do GitHub)

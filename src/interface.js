@@ -3,6 +3,7 @@
 // escolhido (posição, tamanho, escrita, cores e painel de cada estado do botão). Ctrl+Z desfaz, zoom aproxima.
 import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados } from './util.js';
 import { registrar as registrarComandos, registrarDinamicos } from './comandos.js';
+import { abrirVersoes } from './versoes.js';
 
 const TELAS = [
   { id: 'retrato', nome: 'Em pé', w: 390, h: 844 },
@@ -138,7 +139,7 @@ const SUBSTITUTO_STORAGE = `(function(){try{localStorage.length}catch(e){functio
 export const SANDBOX_JOGO = 'allow-scripts allow-pointer-lock allow-modals allow-popups allow-forms';
 export const dadosInterface = () => dados;
 let htmlCache = null; // { end, html } do último jogo lido (o arquivo do jogo é grande)
-export async function jogoParaMoldura(end = projeto && (projeto.jogo || '')) {
+export async function jogoParaMoldura(end = projeto && (projeto.jogo || ''), extraCabeca = '') {
   if (!projeto) return { erro: 'Abra um projeto.' };
   end = (end || '').trim();
   if (!end) return { erro: 'Diga qual é o jogo (campo “Jogo” na aba Projeto).' };
@@ -158,7 +159,7 @@ export async function jogoParaMoldura(end = projeto && (projeto.jogo || '')) {
   // Artes salvas nesta sessão vão junto (a ponte troca pela versão nova).
   const novas = JSON.stringify(Object.fromEntries(alterados)).replace(/</g, '\\u003c');
   const raiz = f.tipo === 'github' ? `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/` : '';
-  const cabeca = `${base ? `<base href="${escHtml(base)}">` : ''}<script>window.ARQUIVOS_EDITOR=${novas};window.RAIZ_EDITOR=${JSON.stringify(raiz)};${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
+  const cabeca = `${extraCabeca}${base ? `<base href="${escHtml(base)}">` : ''}<script>window.ARQUIVOS_EDITOR=${novas};window.RAIZ_EDITOR=${JSON.stringify(raiz)};${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
   html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + cabeca) : cabeca + html;
   return { srcdoc: html, aviso };
 }
@@ -218,7 +219,7 @@ function mexer(props) {
   chaveMexer = `${atual.tela}|${atual.seletor}|${props.estado || ''}|${Object.keys(props).join()}`;
   enviar(telaDe(atual.tela), { tipo: 'mexer', props });
 }
-const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null, anc: null, familia: null, peso: null, espaco: null, contorno: null, sombraTxt: null };
+const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null, anc: null, familia: null, peso: null, espaco: null, contorno: null, sombraTxt: null, estilo: null, anim: null };
 function tecla(key, shift, ctrl) {
   const k = key.toLowerCase();
   if (ctrl && k === 'z' && !shift) { desfazer(); return; }
@@ -319,7 +320,9 @@ function mostrarValores() {
   $('ifFamilia').value = v.familia || ''; $('ifNegrito').classList.toggle('ativo', +v.peso === 700); pôr('ifEspaco', v.espaco || '');
   $('ifContornoCor').value = v.contorno?.cor || '#000000'; pôr('ifContornoPx', v.contorno?.px || '');
   $('ifSombraCor').value = v.sombraTxt?.cor || '#000000'; pôr('ifSombraX', v.sombraTxt?.x ?? ''); pôr('ifSombraY', v.sombraTxt?.y ?? '');
-  $('ifApagarNovo').hidden = !/^#ed-[\w-]+$/.test(atual.seletor); $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
+  $('ifApagarNovo').hidden = !/^#ed-[\w-]+$/.test(atual.seletor);
+  montarEstilos(); $('ifEstilo').value = v.estilo || '';
+  $('ifAnimAbrir').value = v.anim?.abrir || ''; $('ifAnimToque').value = v.anim?.toque || ''; $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
   $('ifGrupoInfo').textContent = atual.n > 1 ? `${atual.n} escolhidos (Shift+clique põe ou tira): alinhar e mover valem para todos.` : 'Um escolhido: alinha em relação ao bloco de fora. Shift+clique escolhe vários.';
   $('ifDistH').disabled = $('ifDistV').disabled = atual.n < 3;
   $('ifOculto').checked = !!v.oculto;
@@ -499,7 +502,7 @@ function atualizarConta() {
 }
 function limparPaineis(d) {
   const usados = new Set();
-  for (const t of ['retrato', 'paisagem']) for (const a of Object.values(d[t] || {})) {
+  for (const a of [...Object.values(d.retrato || {}), ...Object.values(d.paisagem || {}), ...Object.values(d.estilos || {})]) {
     if (!a) continue;
     if (a.painel) usados.add(a.painel);
     for (const e of Object.values(a.estados || {})) if (e.painel) usados.add(e.painel);
@@ -569,4 +572,66 @@ registrarComandos([
   { id: 'if.novaImagem', grupo: 'Interface', nome: 'Criar imagem nova', quando: naAba, fazer: () => $('ifNovaImagem').click() },
   ...[['tl', 'canto de cima à esquerda'], ['tc', 'meio de cima'], ['tr', 'canto de cima à direita'], ['ml', 'meio da esquerda'], ['mc', 'centro da tela'], ['mr', 'meio da direita'], ['bl', 'canto de baixo à esquerda'], ['bc', 'meio de baixo'], ['br', 'canto de baixo à direita'], ['', 'solto (sem âncora)']]
     .map(([p, n]) => ({ id: 'if.anc.' + (p || 'nenhuma'), grupo: 'Interface', nome: `Âncora: ${n}`, quando: comSel, fazer: () => enviar(telaDe(atual.tela), { tipo: 'ancorar', p }) })),
+]);
+
+// ------------------------------------------------------------ estilos (temas): visual com nome, usado por vários elementos
+const VISUAIS = ['cor', 'fundo', 'painel', 'fonte', 'familia', 'peso', 'espaco', 'contorno', 'sombraTxt', 'estados'];
+function montarEstilos() {
+  const nomes = Object.keys(dados.estilos || {}), sel = $('ifEstilo'), v = sel.value;
+  sel.innerHTML = '<option value="">(nenhum)</option>' + nomes.map((n) => `<option>${escHtml(n)}</option>`).join('');
+  sel.value = nomes.includes(v) ? v : '';
+  $('ifEstiloInfo').textContent = nomes.length ? `${nomes.length} estilo(s). Mudar um estilo muda todos os que usam.` : 'Nenhum estilo ainda.';
+}
+function visualDeAtual() { const v = atual.valores || {}, e = {}; for (const k of VISUAIS) if (v[k] !== undefined) e[k] = JSON.parse(JSON.stringify(v[k])); return e; }
+$('ifEstilo').onchange = (e) => { if (atual) mexer({ estilo: e.target.value || null }); };
+$('ifEstiloNovo').onclick = () => {
+  if (!atual) return;
+  const nome = prompt('Nome do estilo (ex.: Botão verde, Título):'); if (!nome) return;
+  registrar('estilo|' + nome); ultimo.forcar = true;
+  dados.estilos = dados.estilos || {}; dados.estilos[nome] = visualDeAtual();
+  enviarTodas({ tipo: 'dados', dados });
+  // O elemento passa a usar o estilo (sem repetir as mesmas cores nele mesmo)
+  const limpar = { estilo: nome }; for (const k of VISUAIS) limpar[k] = null;
+  setTimeout(() => mexer(limpar), 60);
+  montarEstilos(); atualizarConta(); toast(`Estilo “${nome}” criado. Escolha outros elementos e aplique o mesmo estilo.`);
+};
+$('ifEstiloAtualizar').onclick = () => {
+  const nome = $('ifEstilo').value; if (!atual || !nome) { toast('Escolha um estilo na lista.'); return; }
+  const proprio = visualDeAtual(); if (!Object.keys(proprio).length) { toast('Mude a aparência deste elemento e depois atualize o estilo com ela.'); return; }
+  registrar('estilo|' + nome); ultimo.forcar = true;
+  dados.estilos[nome] = Object.assign({}, dados.estilos[nome], proprio);
+  enviarTodas({ tipo: 'dados', dados });
+  const limpar = {}; for (const k of VISUAIS) limpar[k] = null; setTimeout(() => mexer(limpar), 60);
+  atualizarConta(); toast(`Estilo “${nome}” atualizado em todos os elementos que usam.`);
+};
+$('ifEstiloApagar').onclick = () => {
+  const nome = $('ifEstilo').value; if (!nome || !confirm(`Apagar o estilo “${nome}”? Os elementos voltam à aparência do jogo.`)) return;
+  registrar('estilo|' + nome); ultimo.forcar = true;
+  delete dados.estilos[nome];
+  for (const t of ['retrato', 'paisagem']) for (const a of Object.values(dados[t] || {})) if (a.estilo === nome) delete a.estilo;
+  enviarTodas({ tipo: 'dados', dados }); montarEstilos(); atualizarConta();
+};
+
+// ------------------------------------------------------------ animações de interface (ao aparecer e ao apertar)
+function mudarAnim() {
+  const abrir = $('ifAnimAbrir').value, toque = $('ifAnimToque').value;
+  mexer({ anim: abrir || toque ? { ...(abrir ? { abrir } : {}), ...(toque ? { toque } : {}) } : null });
+}
+$('ifAnimAbrir').onchange = () => { mudarAnim(); if ($('ifAnimAbrir').value) $('ifAnimVer').click(); };
+$('ifAnimToque').onchange = () => { mudarAnim(); if ($('ifAnimToque').value && atual) enviar(telaDe(atual.tela), { tipo: 'tocarAnim', nome: $('ifAnimToque').value, qual: 'toque' }); };
+$('ifAnimVer').onclick = () => { if (!atual) return; const t = telaDe(atual.tela), a = $('ifAnimAbrir').value, b = $('ifAnimToque').value; if (a) enviar(t, { tipo: 'tocarAnim', nome: a, qual: 'abrir' }); if (b) setTimeout(() => enviar(t, { tipo: 'tocarAnim', nome: b, qual: 'toque' }), a ? 450 : 0); };
+
+// ------------------------------------------------------------ versões anteriores da interface
+$('ifVersoes').onclick = () => {
+  if (!projeto) return;
+  abrirVersoes(projeto.interface, async (texto) => {
+    registrar('versao'); ultimo.forcar = true;
+    dados = Object.assign(vazio(), JSON.parse(texto)); enviarTodas({ tipo: 'dados', dados });
+    atual = null; mostrarSel(); atualizarConta(); toast('Versão antiga aberta. Salve para ela voltar a valer.');
+  });
+};
+registrarComandos([
+  { id: 'if.estiloNovo', grupo: 'Interface', nome: 'Criar estilo com a aparência do escolhido', quando: comSel, fazer: () => $('ifEstiloNovo').click() },
+  { id: 'if.versoes', grupo: 'Interface', nome: 'Versões anteriores da interface…', quando: naAba, fazer: () => $('ifVersoes').click() },
+  ...['aparecer', 'crescer', 'subir', 'descer', 'deslizar', 'pulo'].map((n) => ({ id: 'if.animA.' + n, grupo: 'Interface', nome: `Animação ao aparecer: ${n}`, quando: comSel, fazer: () => { $('ifAnimAbrir').value = n; $('ifAnimAbrir').onchange(); } })),
 ]);

@@ -4,6 +4,7 @@
 import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto } from './util.js';
 import { ligarPrevia, abrirPrevia } from './previa.js';
 import { registrar } from './comandos.js';
+import { abrirVersoes } from './versoes.js';
 import { icone } from './icones.js';
 
 let projeto = null;
@@ -17,7 +18,7 @@ const FERR_PIXEL = [
   ['lapis', 'Lápis', 'P'], ['pincel', 'Pincel', 'B'], ['borracha', 'Borracha', 'E'], ['linha', 'Linha', 'L'],
   ['retangulo', 'Retângulo', 'R'], ['elipse', 'Círculo', 'O'], ['triangulo', 'Triângulo', 'Y'], ['balde', 'Balde', 'G'],
   ['trocar', 'Trocar cor', 'K'], ['conta', 'Conta-gotas', 'I'], ['selRet', 'Seleção ▭', 'M'], ['selCirc', 'Seleção ◯', 'J'], ['selPixel', 'Seleção pixel', 'U'],
-  ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['mao', 'Mover tela', 'H'],
+  ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['sombreado', 'Sombrear', 'S'], ['carimbo', 'Pincel da seleção', 'T'], ['mao', 'Mover tela', 'H'],
 ];
 const docAtivo = () => px.docs.find((d) => d.id === px.ativo) || null;
 
@@ -232,7 +233,7 @@ function montarDocs() {
     const b = document.createElement('div'); b.className = 'doc' + (d.id === px.ativo ? ' ativo' : '');
     b.innerHTML = `${d.sujo ? '<span class="sujo" title="Não salvo"></span>' : ''}<span></span><button class="x" aria-label="Fechar aba">✕</button>`;
     b.querySelector('span:not(.sujo)').textContent = d.nome;
-    b.onclick = () => { px.ativo = d.id; montarDocs(); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx(); };
+    b.onclick = () => { px.ativo = d.id; montarDocs(); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx(); montarAnim(); };
     b.querySelector('.x').onclick = (e) => { e.stopPropagation(); fecharDoc(d); };
     b.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); fecharDoc(d); } };
     el.append(b);
@@ -303,6 +304,8 @@ function montarOpcoesPixel() {
     d.querySelectorAll('button').forEach((b) => { b.onclick = () => { px.selModo = +b.dataset.m; montarOpcoesPixel(); }; });
     linha('<span class="dica">Clique ou arraste sobre os pixels. Com qualquer ferramenta, Ctrl+clique também põe pixels (Ctrl+Alt+clique tira). Depois: Ctrl+C e Ctrl+V em outra arte, Ctrl+X, Delete, Mover.</span>');
   }
+  if (usa('sombreado')) linha('<span class="dica">Esquerdo clareia, direito escurece: troca pela cor vizinha do mesmo tom na paleta do jogo (ou nas cores da arte).</span>');
+  if (usa('carimbo')) linha(`<span class="dica">${px.carimbo ? `Pincel ${px.carimbo.w}×${px.carimbo.h}.` : 'Sem pincel ainda.'} Faça uma seleção e aperte “Seleção vira pincel” (Ctrl+B).</span>`);
   if (usa('trocar')) linha('<span class="dica">Pinta todos os pixels da arte que têm a cor clicada.</span>');
 }
 
@@ -334,6 +337,11 @@ function quadroPixel() {
     g.fillRect(-d.w, -d.h, d.w * 3, d.h); g.fillRect(-d.w, d.h, d.w * 3, d.h); g.fillRect(-d.w, 0, d.w, d.h); g.fillRect(d.w, 0, d.w, d.h);
   }
   const p1 = 1 / d.cam.z;
+  if (d.anim) desenharAnimNaTela(g, d, p1);
+  if ((px.esq === 'carimbo' || px.dir === 'carimbo') && px.carimbo && px.mouse.x >= -999) {
+    const c = px.carimbo; if (!c.cv) { const [cc, cg] = canvasDe(c.w, c.h); cg.putImageData(new ImageData(new Uint8ClampedArray(c.dados), c.w, c.h), 0, 0); c.cv = cc; }
+    g.globalAlpha = 0.6; g.drawImage(c.cv, px.mouse.x - Math.floor(c.w / 2), px.mouse.y - Math.floor(c.h / 2)); g.globalAlpha = 1;
+  }
   if (d.flut) {
     const img = d.quad ? distorcida(d.flut, d.quad) : d.flut, [c, cg] = canvasDe(img.w, img.h);
     cg.putImageData(new ImageData(new Uint8ClampedArray(img.dados), img.w, img.h), 0, 0); g.drawImage(c, img.x, img.y);
@@ -436,6 +444,8 @@ cvX.addEventListener('pointerdown', (e) => {
     px.arr = { f, botao, ux: p.x, uy: p.y, c };
   } else if (f === 'balde') { for (const [x, y] of pontosSim(d, p.x, p.y)) { const [wx, wy] = dobra(d, x, y); balde(d, wx, wy, cor); } }
   else if (f === 'trocar') trocarCor(d, p.x, p.y, cor);
+  else if (f === 'sombreado') { px.arr = { f, botao, ux: p.x, uy: p.y, feitos: new Set() }; sombrearPonto(d, px.arr, p.x, p.y); }
+  else if (f === 'carimbo') { if (!px.carimbo) { toast('Escolha um pedaço com uma seleção e aperte “Seleção vira pincel” (Ctrl+B).'); pilhaVolta(d); return; } carimbar(d, p.x, p.y); px.arr = { f, botao, ux: p.x, uy: p.y }; }
   else if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(f)) px.arr = { f, botao, x0: p.x, y0: p.y, previa: [[p.x, p.y]] };
   atualizarCv(d);
 });
@@ -447,6 +457,8 @@ cvX.addEventListener('pointermove', (e) => {
   const cor = px.cor[a.botao];
   if (a.f === 'guia') { d.guias[a.eixo][a.i] = Math.round(a.eixo === 'v' ? p.fx : p.fy); return; }
   if (a.f === 'lapis') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y).slice(1)) lapisPonto(d, a, x, y, cor); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
+  else if (a.f === 'sombreado') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) sombrearPonto(d, a, x, y); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
+  else if (a.f === 'carimbo') { if (p.x !== a.ux || p.y !== a.uy) { carimbar(d, p.x, p.y); a.ux = p.x; a.uy = p.y; atualizarCv(d); } }
   else if (a.f === 'pincel' || a.f === 'borracha') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) carimboSim(d, x, y, a.c, px.tamanho); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
   else if (a.f === 'linha') a.previa = linhaPts(a.x0, a.y0, p.x, p.y);
   else if (a.f === 'retangulo') a.previa = retPts(a.x0, a.y0, p.x, p.y, px.preenchido);
@@ -550,7 +562,9 @@ async function abrirArte(caminho) {
   try { im = await imagemDoProjeto(projeto, caminho); } catch (e) { toast('Não deu para abrir: ' + e.message); return; }
   const d = novoDoc(caminho, caminho.split('/').pop(), im);
   await lerCamadas(d);
-  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx();
+  if (anims === null) await lerAnims();
+  if (anims[caminho]) d.anim = Object.assign({ atual: 0, onion: true }, anims[caminho]);
+  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx(); montarAnim();
 }
 // Camadas ficam num arquivo ao lado (editor/camadas/<arte>.json); o PNG do jogo é sempre o resultado de todas.
 const arqCamadas = (c) => `editor/camadas/${c}.json`;
@@ -938,3 +952,270 @@ window.addEventListener('keydown', (e) => {
   if (temCtrl(e) && e.shiftKey && k === 'n') { e.preventDefault(); $('pxCamNova').click(); }
   else if (temCtrl(e) && !e.shiftKey && k === 'e') { e.preventDefault(); $('pxCamJuntar').click(); }
 });
+
+// --- sombrear pela paleta: esquerdo clareia, direito escurece (a cor mais perto, do mesmo tom, na paleta do jogo
+// ou nas cores da arte)
+function hsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function rgbDeHsl(h, s, l) {
+  h = ((h % 360) + 360) % 360; s = clamp(s, 0, 1); l = clamp(l, 0, 1);
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+function coresParaSombrear(d) {
+  const lista = (paletas[paletaAtual] || []).map(rgbDe);
+  if (lista.length) return lista;
+  const vistas = new Map();
+  for (let i = 0; i < d.dados.length && vistas.size < 256; i += 4) if (d.dados[i + 3]) vistas.set(`${d.dados[i]},${d.dados[i + 1]},${d.dados[i + 2]}`, [d.dados[i], d.dados[i + 1], d.dados[i + 2]]);
+  return [...vistas.values()];
+}
+function proximaCor(c, lista, clarear) {
+  const [h, s, l] = hsl(c); let melhor = null, md = Infinity;
+  for (const o of lista) {
+    const [h2, s2, l2] = hsl(o), dl = l2 - l;
+    if (clarear ? dl <= 0.01 : dl >= -0.01) continue;
+    const dh = Math.min(Math.abs(h - h2), 360 - Math.abs(h - h2));
+    if (dh > 40 && s > 0.12 && s2 > 0.12) continue;
+    const custo = Math.abs(dl) + dh / 360;
+    if (custo < md) { md = custo; melhor = o; }
+  }
+  return melhor;
+}
+function sombrearPonto(d, a, x, y) {
+  for (const [sx, sy] of pontosSim(d, x, y)) {
+    const [wx, wy] = dobra(d, sx, sy); if (wx < 0 || wy < 0 || wx >= d.w || wy >= d.h) continue;
+    const k = wy * d.w + wx; if (a.feitos.has(k)) continue; a.feitos.add(k);
+    const c = pegar(d, wx, wy); if (!c[3]) continue;
+    a.lista ||= coresParaSombrear(d);
+    const n = proximaCor(c, a.lista, a.botao === 0);
+    if (n) pintarPx(d, wx, wy, [...n, c[3]]);
+  }
+}
+// --- pincel feito da seleção (carimbo)
+function pilhaVolta(d) { d.desfazer.pop(); }
+function carimbar(d, x, y) {
+  const c = px.carimbo, ox = x - Math.floor(c.w / 2), oy = y - Math.floor(c.h / 2);
+  for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) { const k = (j * c.w + i) * 4; if (c.dados[k + 3]) pintarSim(d, ox + i, oy + j, [c.dados[k], c.dados[k + 1], c.dados[k + 2], c.dados[k + 3]]); }
+}
+function selecaoViraPincel() {
+  const d = docAtivo(); if (!d) return;
+  if (!d.sel && !d.flut) { toast('Faça uma seleção primeiro (M, J ou U).'); return; }
+  const img = d.flut ? { w: d.flut.w, h: d.flut.h, dados: new Uint8ClampedArray(d.flut.dados) } : recortarSel(d, false);
+  px.carimbo = { w: img.w, h: img.h, dados: img.dados };
+  px.esq = 'carimbo'; montarFerramentasPixel(); montarOpcoesPixel();
+  toast(`Pincel da seleção: ${img.w}×${img.h}. Clique ou arraste para carimbar (vale em qualquer arte aberta).`);
+}
+$('pxCarimbo').onclick = selecaoViraPincel;
+
+// --- animação: a arte é uma folha de sprites dividida em quadros (largura × altura); a ordem é por linhas
+const arqAnims = () => (projeto && projeto.cfg.animacoes) || 'editor/animacoes.json';
+let anims = null;
+async function lerAnims() { anims = {}; if (projeto && projeto.arquivos.some((a) => a.caminho === arqAnims())) { try { anims = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(arqAnims()))) || {}; } catch { anims = {}; } } }
+window.addEventListener('projeto-pixel', () => lerAnims());
+// n: quantos quadros a folha tem (os últimos da grade podem estar vazios); linha: tocar só uma linha da folha
+// (folhas costumam ter uma animação por linha: parado, andar, atacar…).
+function gradeAnim(d) {
+  const a = d.anim, cols = Math.max(1, Math.floor(d.w / a.qw)), linhas = Math.max(1, Math.floor(d.h / a.qh));
+  const n = a.n ? Math.min(a.n, cols * linhas) : cols * linhas;
+  const todos = [...Array(n).keys()], lista = a.linha != null && a.linha < linhas ? todos.filter((k) => Math.floor(k / cols) === a.linha) : todos;
+  return { cols, linhas, n, lista, pos: (k) => [(k % cols) * a.qw, Math.floor(k / cols) * a.qh] };
+}
+function ligarAnim(d, cfg) {
+  const quadrado = d.w > d.h && d.w % d.h === 0;
+  d.anim = Object.assign({ qw: quadrado ? d.h : d.w, qh: d.h, fps: 8, atual: 0, onion: true }, cfg || {});
+  montarAnim();
+}
+function tintado(d, k, cor) {
+  const a = d.anim, [x, y] = gradeAnim(d).pos(k), [c, g] = canvasDe(a.qw, a.qh);
+  g.drawImage(d.cv, x, y, a.qw, a.qh, 0, 0, a.qw, a.qh); g.globalCompositeOperation = 'source-atop'; g.fillStyle = cor; g.fillRect(0, 0, a.qw, a.qh);
+  return c;
+}
+function desenharAnimNaTela(g, d, p1) {
+  const a = d.anim, gr = gradeAnim(d), [x, y] = gr.pos(a.atual);
+  g.fillStyle = 'rgba(14,15,19,0.55)'; // os outros quadros ficam apagados
+  for (let k = 0; k < gr.n; k++) if (k !== a.atual) { const [qx, qy] = gr.pos(k); g.fillRect(qx, qy, a.qw, a.qh); }
+  if (a.onion) {
+    g.globalAlpha = 0.35;
+    if (a.atual > 0) g.drawImage(tintado(d, a.atual - 1, 'rgba(229,83,75,0.65)'), x, y);
+    if (a.atual < gr.n - 1) g.drawImage(tintado(d, a.atual + 1, 'rgba(74,163,255,0.65)'), x, y);
+    g.globalAlpha = 1; g.drawImage(d.cv, x, y, a.qw, a.qh, x, y, a.qw, a.qh);
+  }
+  g.strokeStyle = 'rgba(242,179,61,0.9)'; g.lineWidth = 2 * p1; g.strokeRect(x, y, a.qw, a.qh);
+  g.strokeStyle = 'rgba(242,179,61,0.25)'; g.lineWidth = p1;
+  for (let k = 0; k < gr.n; k++) { const [qx, qy] = gr.pos(k); g.strokeRect(qx, qy, a.qw, a.qh); }
+}
+function irQuadro(k) {
+  const d = docAtivo(); if (!d?.anim) return;
+  const n = gradeAnim(d).n; d.anim.atual = ((k % n) + n) % n;
+  const lista = gradeAnim(d).lista; if (!lista.includes(d.anim.atual)) d.anim.atual = lista[0] ?? 0;
+  const [x, y] = gradeAnim(d).pos(d.anim.atual), r = cvX.getBoundingClientRect();
+  // a câmera mostra o quadro escolhido
+  d.cam.x = x + d.anim.qw / 2 - r.width / 2 / d.cam.z; d.cam.y = y + d.anim.qh / 2 - r.height / 2 / d.cam.z;
+  montarAnim();
+}
+// Mudar quadros: refaz a folha com a lista nova (índices dos quadros antigos; -1 = vazio), em todas as camadas.
+function opQuadros(fn) {
+  const d = docAtivo(); if (!d?.anim) return;
+  const a = d.anim, gr0 = gradeAnim(d), ordem = fn([...Array(gr0.n).keys()]);
+  if (!ordem.length) { toast('A animação precisa de pelo menos um quadro.'); return; }
+  if (a.linha != null && gr0.linhas > 1) { toast('Para mudar a ordem ou a quantidade de quadros, escolha “Linha: todas”.'); return; }
+  const cols = Math.min(gr0.cols, Math.max(1, ordem.length)), linhas = Math.ceil(ordem.length / cols);
+  transformar(d, () => {
+    const w = cols * a.qw, h = linhas * a.qh, o = new Uint8ClampedArray(w * h * 4);
+    ordem.forEach((k, i) => {
+      if (k < 0) return;
+      const [sx, sy] = gr0.pos(k), dx = (i % cols) * a.qw, dy = Math.floor(i / cols) * a.qh;
+      for (let y = 0; y < a.qh; y++) for (let x = 0; x < a.qw; x++) { const si = ((sy + y) * d.w + sx + x) * 4, di = ((dy + y) * w + dx + x) * 4; for (let c = 0; c < 4; c++) o[di + c] = d.dados[si + c]; }
+    });
+    d.dados = o; d.w = w; d.h = h;
+  });
+  a.n = ordem.length;
+  montarAnim();
+}
+let tocando = 0, ultimoQuadro = 0;
+function montarAnim() {
+  const d = docAtivo(), box = $('pxAnim');
+  $('pxAnimLigar').checked = !!d?.anim; box.hidden = !d?.anim;
+  if (!d?.anim) return;
+  const a = d.anim, gr = gradeAnim(d);
+  for (const [id, v] of [['pxQw', a.qw], ['pxQh', a.qh], ['pxFps', a.fps]]) if (document.activeElement !== $(id)) $(id).value = v;
+  $('pxOnion').checked = a.onion;
+  $('pxQuadroInfo').textContent = `Quadro ${gr.lista.indexOf(a.atual) + 1} de ${gr.lista.length}`;
+  const sl = $('pxLinha'); sl.hidden = gr.linhas < 2;
+  sl.innerHTML = '<option value="">Linha: todas</option>' + [...Array(gr.linhas).keys()].map((i) => `<option value="${i}">Linha ${i + 1}</option>`).join('');
+  sl.value = a.linha ?? '';
+  const fita = $('pxQuadros'); fita.innerHTML = '';
+  for (const k of gr.lista) {
+    const [x, y] = gr.pos(k), b = document.createElement('button'); b.className = 'quadro' + (k === a.atual ? ' ativo' : ''); b.title = `Quadro ${k + 1}`;
+    const [c] = canvasDe(36, 36); c.getContext('2d').drawImage(miniatura(d.cv, x, y, a.qw, a.qh, 36), 0, 0); b.append(c);
+    const n = document.createElement('span'); n.textContent = k + 1; b.append(n);
+    b.onclick = () => irQuadro(k); fita.append(b);
+  }
+  fita.querySelector('.ativo')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function animarPrevia(t) {
+  requestAnimationFrame(animarPrevia);
+  const d = docAtivo(); if (!d?.anim || $('vistaPixel').hidden) return;
+  const a = d.anim, gr = gradeAnim(d), c = $('pxAnimPrevia'), g = c.getContext('2d');
+  let k = a.atual;
+  if (tocando) { const l = gr.lista; if (t - ultimoQuadro > 1000 / Math.max(1, a.fps)) { ultimoQuadro = t; tocando = tocando % l.length + 1; } k = l[(tocando - 1) % l.length]; }
+  const [x, y] = gr.pos(k), z = Math.max(1, Math.floor(Math.min(c.width / a.qw, c.height / a.qh)));
+  g.imageSmoothingEnabled = false; g.fillStyle = px.fundo; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(d.cv, x, y, a.qw, a.qh, Math.round((c.width - a.qw * z) / 2), Math.round((c.height - a.qh * z) / 2), a.qw * z, a.qh * z);
+}
+requestAnimationFrame(animarPrevia);
+$('pxAnimLigar').onchange = (e) => { const d = docAtivo(); if (!d) { e.target.checked = false; return; } if (e.target.checked) ligarAnim(d, d.origem && anims?.[d.origem]); else { d.anim = null; montarAnim(); } };
+$('pxQw').onchange = $('pxQh').onchange = () => { const d = docAtivo(); if (!d?.anim) return; d.anim.qw = clamp(+$('pxQw').value || d.w, 1, d.w); d.anim.qh = clamp(+$('pxQh').value || d.h, 1, d.h); d.anim.atual = 0; montarAnim(); };
+$('pxFps').oninput = () => { const d = docAtivo(); if (d?.anim) d.anim.fps = clamp(+$('pxFps').value || 8, 1, 60); };
+$('pxOnion').onchange = (e) => { const d = docAtivo(); if (d?.anim) d.anim.onion = e.target.checked; };
+function passoQuadro(p) { const d = docAtivo(); if (!d?.anim) return; const l = gradeAnim(d).lista, i = l.indexOf(d.anim.atual); irQuadro(l[((i + p) % l.length + l.length) % l.length]); }
+$('pxQAnt').onclick = () => passoQuadro(-1);
+$('pxQProx').onclick = () => passoQuadro(1);
+$('pxLinha').onchange = (e) => { const d = docAtivo(); if (!d?.anim) return; d.anim.linha = e.target.value === '' ? null : +e.target.value; irQuadro(gradeAnim(d).lista[0] ?? 0); };
+$('pxTocar').onclick = () => { tocando = tocando ? 0 : 1; $('pxTocar').textContent = tocando ? '■ Parar' : '▶ Tocar'; };
+$('pxQDup').onclick = () => { const k = docAtivo()?.anim?.atual ?? 0; opQuadros((l) => { l.splice(k + 1, 0, k); return l; }); irQuadro(k + 1); };
+$('pxQNovo').onclick = () => { const k = docAtivo()?.anim?.atual ?? 0; opQuadros((l) => { l.splice(k + 1, 0, -1); return l; }); irQuadro(k + 1); };
+$('pxQApagar').onclick = () => { const k = docAtivo()?.anim?.atual ?? 0; opQuadros((l) => { l.splice(k, 1); return l; }); irQuadro(Math.max(0, k - 1)); };
+$('pxQEsq').onclick = () => { const k = docAtivo()?.anim?.atual ?? 0; if (k < 1) return; opQuadros((l) => { [l[k - 1], l[k]] = [l[k], l[k - 1]]; return l; }); irQuadro(k - 1); };
+$('pxQDir').onclick = () => { const d = docAtivo(), k = d?.anim?.atual ?? 0; if (!d || k >= gradeAnim(d).n - 1) return; opQuadros((l) => { [l[k + 1], l[k]] = [l[k], l[k + 1]]; return l; }); irQuadro(k + 1); };
+$('pxAnimSalvar').onclick = async () => {
+  const d = docAtivo(); if (!d?.anim || !d.origem) { toast('Salve a arte primeiro.'); return; }
+  await lerAnims(); anims[d.origem] = { qw: d.anim.qw, qh: d.anim.qh, fps: d.anim.fps, ...(d.anim.n ? { n: d.anim.n } : {}) };
+  try { await projeto.fonte.gravar(arqAnims(), JSON.stringify(anims, null, 1) + '\n', `Editor: animação de ${d.origem}`); if (!projeto.arquivos.some((a) => a.caminho === arqAnims())) projeto.arquivos.push({ caminho: arqAnims(), tamanho: 0 }); toast('Quadros e velocidade guardados.'); } catch (e) { toast('Não deu para salvar: ' + e.message); }
+};
+setInterval(() => { const d = docAtivo(); if (d?.anim && !$('vistaPixel').hidden && d.mudou !== d.anim.vistoMudou) { d.anim.vistoMudou = d.mudou; montarAnim(); } }, 700);
+
+// --- ajustar cores: matiz, saturação e brilho (na arte, na seleção ou em várias artes de uma vez)
+let ajuste = null; // { d, original }
+function ajustarDados(dados, mask, dh, ds, dl) {
+  for (let i = 0, p = 0; i < dados.length; i += 4, p++) {
+    if (!dados[i + 3] || (mask && !mask[p])) continue;
+    const [h, s, l] = hsl([dados[i], dados[i + 1], dados[i + 2]]);
+    const s2 = ds >= 0 ? s + (1 - s) * ds : s * (1 + ds), l2 = dl >= 0 ? l + (1 - l) * dl : l * (1 + dl);
+    const [r, g, b] = rgbDeHsl(h + dh, s2, l2); dados[i] = r; dados[i + 1] = g; dados[i + 2] = b;
+  }
+}
+const valoresAjuste = () => [+$('cjMatiz').value, +$('cjSat').value / 100, +$('cjBrilho').value / 100];
+function previaAjuste() {
+  if (!ajuste) return;
+  const { d } = ajuste, [dh, ds, dl] = valoresAjuste();
+  $('cjMatizTxt').textContent = `${dh}°`; $('cjSatTxt').textContent = `${Math.round(ds * 100)}`; $('cjBrilhoTxt').textContent = `${Math.round(dl * 100)}`;
+  d.dados = new Uint8ClampedArray(ajuste.original); ajustarDados(d.dados, d.sel?.mask, dh, ds, dl); atualizarCv(d);
+}
+function abrirAjuste() {
+  const d = docAtivo(); if (!d) { toast('Abra uma arte.'); return; }
+  guardarPx(d); ajuste = { d, original: new Uint8ClampedArray(d.dados) };
+  for (const id of ['cjMatiz', 'cjSat', 'cjBrilho']) $(id).value = 0;
+  $('cjFiltro').value = d.origem ? d.origem.slice(0, d.origem.lastIndexOf('/') + 1) : ''; contarVarias();
+  $('modalCores').hidden = false; previaAjuste();
+}
+function contarVarias() {
+  const f = $('cjFiltro').value.trim().toLowerCase();
+  const lista = projeto ? projeto.imagens().map((a) => a.caminho).filter((c) => f && c.toLowerCase().includes(f)) : [];
+  $('cjConta').textContent = f ? `${lista.length} arte(s)` : '';
+  return lista;
+}
+for (const id of ['cjMatiz', 'cjSat', 'cjBrilho']) $(id).oninput = previaAjuste;
+$('cjFiltro').oninput = contarVarias;
+$('cjCancelar').onclick = () => { if (ajuste) { ajuste.d.dados = ajuste.original; atualizarCv(ajuste.d); ajuste.d.desfazer.pop(); } ajuste = null; $('modalCores').hidden = true; };
+$('cjOk').onclick = async () => {
+  if (!ajuste) return;
+  const [dh, ds, dl] = valoresAjuste(), varias = $('cjOnde').value === 'varias';
+  $('modalCores').hidden = true;
+  if (!varias) { atualizarPaleta(); ajuste = null; return; }
+  // várias artes: a aberta volta como estava; cada arte da lista é ajustada e gravada (por cima ou como cópia)
+  ajuste.d.dados = ajuste.original; atualizarCv(ajuste.d); ajuste.d.desfazer.pop(); ajuste = null;
+  if (!projeto?.fonte.podeGravar) { toast('Só leitura: coloque um token na aba Projeto.'); return; }
+  const lista = contarVarias(), sufixo = $('cjSufixo').value.trim();
+  if (!lista.length || !confirm(`Ajustar ${lista.length} arte(s) ${sufixo ? `e salvar como cópias com “${sufixo}”` : 'e gravar por cima'}?`)) return;
+  let n = 0;
+  for (const c of lista) {
+    try {
+      const im = await imagemDoProjeto(projeto, c), [cv, g] = canvasDe(im.width, im.height); g.drawImage(im, 0, 0);
+      const id = g.getImageData(0, 0, im.width, im.height); ajustarDados(id.data, null, dh, ds, dl); g.putImageData(id, 0, 0);
+      const destino = sufixo ? c.replace(/\.png$/i, `${sufixo}.png`) : c, blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+      await projeto.fonte.gravar(destino, new Uint8Array(await blob.arrayBuffer()), `Editor: cores ajustadas em ${destino}`);
+      const url = cv.toDataURL('image/png'); alterados.set(destino, url); miniaturas.delete(destino);
+      if (!projeto.arquivos.some((a) => a.caminho === destino)) projeto.arquivos.push({ caminho: destino, tamanho: blob.size });
+      window.dispatchEvent(new CustomEvent('arte-salva', { detail: { caminho: destino, url } }));
+      toast(`Ajustando… ${++n}/${lista.length}`);
+    } catch (e) { toast(`Não deu em ${c}: ${e.message}`); }
+  }
+  montarListaArtes(); toast(`Pronto: ${n} arte(s) ajustada(s).`);
+};
+$('pxAjustarCores').onclick = abrirAjuste;
+
+registrar([
+  { id: 'px.carimbo', grupo: 'Pixel art', nome: 'Seleção vira pincel', tecla: 'Ctrl+B', quando: comDoc, fazer: selecaoViraPincel },
+  { id: 'px.ajustarCores', grupo: 'Pixel art', nome: 'Ajustar cores (matiz, saturação, brilho)…', tecla: 'Ctrl+U', quando: comDoc, fazer: abrirAjuste },
+  { id: 'px.anim', grupo: 'Pixel art', nome: 'Animação: ligar/desligar (folha de sprites)', quando: comDoc, fazer: () => { $('pxAnimLigar').click(); } },
+  { id: 'px.tocar', grupo: 'Pixel art', nome: 'Animação: tocar/parar', quando: () => comDoc() && !!docAtivo().anim, fazer: () => $('pxTocar').click() },
+  { id: 'px.qAnt', grupo: 'Pixel art', nome: 'Animação: quadro anterior', tecla: ',', quando: () => comDoc() && !!docAtivo().anim, fazer: () => $('pxQAnt').click() },
+  { id: 'px.qProx', grupo: 'Pixel art', nome: 'Animação: próximo quadro', tecla: '.', quando: () => comDoc() && !!docAtivo().anim, fazer: () => $('pxQProx').click() },
+  { id: 'px.qDup', grupo: 'Pixel art', nome: 'Animação: duplicar quadro', quando: () => comDoc() && !!docAtivo().anim, fazer: () => $('pxQDup').click() },
+]);
+window.addEventListener('keydown', (e) => {
+  if ($('vistaPixel').hidden || e.target.matches('input, select, textarea') || !docAtivo()) return;
+  const k = e.key.toLowerCase();
+  if (temCtrl(e) && k === 'b') { e.preventDefault(); selecaoViraPincel(); }
+  else if (temCtrl(e) && k === 'u') { e.preventDefault(); abrirAjuste(); }
+  else if (!temCtrl(e) && docAtivo().anim && (e.key === ',' || e.key === '.')) { e.preventDefault(); passoQuadro(e.key === '.' ? 1 : -1); }
+});
+
+// --- versões anteriores da arte (abre numa aba nova; salvar faz ela voltar a valer)
+$('pxVersoes').onclick = () => {
+  const d = docAtivo(); if (!d?.origem) { toast('Esta arte ainda não foi salva.'); return; }
+  abrirVersoes(d.origem, async (bytes, quando) => {
+    const im = await imagemDeBytes(bytes), n = novoDoc(d.origem, `${d.nome} (${quando})`, im);
+    n.sujo = true; px.docs.push(n); px.ativo = n.id; montarDocs(); centralizarDoc(n); atualizarPaleta(); montarCamadasPx(); montarAnim();
+    toast('Versão antiga aberta numa aba. Salve para ela voltar a valer no jogo.');
+  }, true);
+};
+registrar([{ id: 'px.versoes', grupo: 'Pixel art', nome: 'Versões anteriores desta arte…', quando: comDoc, fazer: () => $('pxVersoes').click() }]);

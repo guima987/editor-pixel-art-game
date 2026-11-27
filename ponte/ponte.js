@@ -18,6 +18,9 @@
  *                   "anc": { "p": "tl|tc|tr|ml|mc|mr|bl|bc|br", "x": 0, "y": 0 }, (preso a um canto ou ao centro da tela)
  *                   "familia": "…", "peso": 700, "espaco": 1, "contorno": { "cor", "px" }, "sombraTxt": { "cor", "x", "y" } } },
  *     "paineis":  { "<id>": { "src": "data:image/png;base64,…", "corte": [cima, direita, baixo, esquerda] } },
+ *     "estilos":  { "<nome>": { cor, fundo, painel, fonte, familia, peso, espaco, contorno, sombraTxt, estados } },
+ *                 (um ajuste com "estilo": "<nome>" usa o estilo; o que o próprio elemento tiver vale por cima)
+ *     "anim" num ajuste: { "abrir": "aparecer|crescer|subir|descer|deslizar|pulo", "toque": "apertar|pulo|tremer|brilho" }
  *     "novos":    [{ "id": "a1b2", "tipo": "texto|imagem|painel|botao", "pai": "<seletor>", "texto": "…", "src": "data:…", "w": 120, "h": 40 }] }
  *   (os novos são elementos criados no editor: aparecem com o id "ed-<id>" e se ajustam como qualquer outro)
  */
@@ -96,6 +99,21 @@
     return r;
   }
   const FAMILIA_OK = /^[\w\s,'"-]+$/;
+  // Animações de interface: ao aparecer (abrir) e ao apertar (toque).
+  const ANIMS = {
+    aparecer: [{ opacity: 0 }, { opacity: 1 }],
+    crescer: [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }],
+    subir: [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }],
+    descer: [{ opacity: 0, transform: 'translateY(-24px)' }, { opacity: 1, transform: 'none' }],
+    deslizar: [{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }],
+    pulo: [{ transform: 'scale(.6)' }, { transform: 'scale(1.08)', offset: 0.6 }, { transform: 'scale(1)' }],
+    apertar: [{ transform: 'scale(1)' }, { transform: 'scale(.9)', offset: 0.5 }, { transform: 'scale(1)' }],
+    tremer: [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)', offset: 0.25 }, { transform: 'translateX(3px)', offset: 0.75 }, { transform: 'translateX(0)' }],
+    brilho: [{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)', offset: 0.5 }, { filter: 'brightness(1)' }],
+  };
+  const quadroCss = (q) => Object.entries(q).filter(([k]) => k !== 'offset').map(([k, v]) => `${k}:${v}`).join(';');
+  const ANIMS_CSS = Object.entries(ANIMS).map(([n, qs]) => `@keyframes ed-${n}{${qs.map((q, i) => `${Math.round((q.offset ?? i / (qs.length - 1)) * 100)}%{${quadroCss(q)}}`).join('')}}`).join('');
+  const animCss = (an) => (an && ANIMS[an.abrir] ? `animation:ed-${an.abrir} .3s ease-out both!important;` : '');
   function regra(a, paineis) {
     const anc = a.anc && /^[tmb][lcr]$/.test(a.anc.p) ? a.anc : null;
     const cx = anc && anc.p[1] === 'c', cy = anc && anc.p[0] === 'm';
@@ -125,21 +143,25 @@
     let s = '';
     if (dados) for (const [t, ori] of [['retrato', 'portrait'], ['paisagem', 'landscape']]) {
       let rs = '';
-      for (const [k, a] of Object.entries(dados[t] || {})) {
-        if (!SEL_OK.test(k) || !a) continue;
-        rs += `${k}{${regra(a, dados.paineis)}}`;
+      for (const [k, a0] of Object.entries(dados[t] || {})) {
+        if (!SEL_OK.test(k) || !a0) continue;
+        const est = a0.estilo && dados.estilos && dados.estilos[a0.estilo];
+        const a = est ? Object.assign({}, est, a0, { estados: Object.assign({}, est.estados, a0.estados) }) : a0;
+        rs += `${k}{${regra(a, dados.paineis)}${editando ? "" : animCss(a.anim)}}`; // no modo editar, nada some animando
+        if (a.anim && ANIMS[a.anim.toque]) rs += `${k}:active{animation:ed-${a.anim.toque} .2s ease-out!important}`;
         for (const [e, pseudo] of Object.entries(ESTADOS)) {
           const v = a.estados && a.estados[e] && visual(a.estados[e], dados.paineis);
           if (v) rs += `${k}${pseudo},${k}[data-ponte-ver="${e}"]{${v}}`;
         }
       }
+      s += ANIMS_CSS;
       if (rs) s += `@media (orientation:${ori}){${rs}}`;
     }
     if (editando) s += '*{animation-play-state:paused!important;transition:none!important;pointer-events:auto!important}[data-ponte-sel]{outline:2px dashed #4aa3ff!important;outline-offset:1px}[data-ponte-mira]{outline:1px solid rgba(242,179,61,.9)!important}'
-      + '#ponteAlcas{position:fixed;z-index:2147483646;pointer-events:none;outline:1px solid #4aa3ff}#ponteAlcas[hidden]{display:none}#ponteAlcas i{position:absolute;width:8px;height:8px;margin:-5px 0 0 -5px;background:#fff;border:1px solid #2b6cb0;pointer-events:auto}'
+      + '#ponteAlcas{position:fixed;z-index:2147483646;pointer-events:none!important;outline:1px solid #4aa3ff}#ponteAlcas[hidden]{display:none}#ponteAlcas i{position:absolute;width:8px;height:8px;margin:-5px 0 0 -5px;background:#fff;border:1px solid #2b6cb0;pointer-events:auto!important}'
       + '#ponteAlcas i[data-a=nw]{left:0;top:0;cursor:nwse-resize}#ponteAlcas i[data-a=n]{left:50%;top:0;cursor:ns-resize}#ponteAlcas i[data-a=ne]{left:100%;top:0;cursor:nesw-resize}#ponteAlcas i[data-a=e]{left:100%;top:50%;cursor:ew-resize}'
       + '#ponteAlcas i[data-a=se]{left:100%;top:100%;cursor:nwse-resize}#ponteAlcas i[data-a=s]{left:50%;top:100%;cursor:ns-resize}#ponteAlcas i[data-a=sw]{left:0;top:100%;cursor:nesw-resize}#ponteAlcas i[data-a=w]{left:0;top:50%;cursor:ew-resize}'
-      + '#ponteGuias{position:fixed;inset:0;z-index:2147483645;pointer-events:none}#ponteGuias i{position:absolute;background:#ff3d9a}';
+      + '#ponteGuias,#ponteGuias *{pointer-events:none!important}#ponteGuias{position:fixed;inset:0;z-index:2147483645}#ponteGuias i{position:absolute;background:#ff3d9a}#ponteGuias i.m{background:#4aa3ff}#ponteGuias b{position:absolute;transform:translate(-50%,-50%);font:600 10px/1 system-ui,sans-serif;color:#fff;background:#4aa3ff;padding:2px 4px;border-radius:3px}';
     return s;
   }
   // Textos trocados: só em elementos sem filhos (um botão, um título); reaplica quando o jogo reescreve.
@@ -290,7 +312,7 @@
     if (a.larg) a.larg = Math.max(1, Math.round(+a.larg)); if (a.alt) a.alt = Math.max(1, Math.round(+a.alt));
     limpar(a);
     a.esc = Math.max(0.3, Math.min(3, Math.round((a.esc || 1) * 100) / 100));
-    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt && !a.anc && !a.familia && !a.peso && !a.espaco && !a.contorno && !a.sombraTxt;
+    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt && !a.anc && !a.familia && !a.peso && !a.espaco && !a.contorno && !a.sombraTxt && !a.estilo && !a.anim;
     if (vazio) delete dados[tela][seletor]; else dados[tela][seletor] = a;
     aplicar();
     enviar({ tipo: 'ajuste', seletor, valores: vazio ? null : a, arrasto: !!arrasto, lote: lote || 0 });
@@ -345,9 +367,19 @@
     if (my) { ddy += my.d; linhas.push({ y: my.v }); }
     return { ddx, ddy, linhas };
   }
-  function mostrarGuias(linhas) {
+  function mostrarGuias(linhas, medidas) {
     if (!guias) { guias = document.createElement('div'); guias.id = 'ponteGuias'; document.documentElement.appendChild(guias); }
-    guias.innerHTML = linhas.map((l) => (l.x !== undefined ? `<i style="left:${l.x}px;top:0;width:1px;height:100%"></i>` : `<i style="top:${l.y}px;left:0;height:1px;width:100%"></i>`)).join('');
+    let h = linhas.map((l) => (l.x !== undefined ? `<i style="left:${l.x}px;top:0;width:1px;height:100%"></i>` : `<i style="top:${l.y}px;left:0;height:1px;width:100%"></i>`)).join('');
+    // Medidas: do que está sendo arrastado até as bordas do bloco de fora
+    if (medidas) {
+      const { r, p } = medidas, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const linha = (x, y, w, hh, v, lx, ly) => `<i class="m" style="left:${x}px;top:${y}px;width:${Math.max(1, w)}px;height:${Math.max(1, hh)}px"></i><b style="left:${lx}px;top:${ly}px">${Math.round(v)}</b>`;
+      if (r.left - p.left > 0) h += linha(p.left, cy, r.left - p.left, 1, r.left - p.left, (p.left + r.left) / 2, cy);
+      if (p.right - r.right > 0) h += linha(r.right, cy, p.right - r.right, 1, p.right - r.right, (r.right + p.right) / 2, cy);
+      if (r.top - p.top > 0) h += linha(cx, p.top, 1, r.top - p.top, r.top - p.top, cx, (p.top + r.top) / 2);
+      if (p.bottom - r.bottom > 0) h += linha(cx, r.bottom, 1, p.bottom - r.bottom, p.bottom - r.bottom, cx, (r.bottom + p.bottom) / 2);
+    }
+    guias.innerHTML = h;
   }
   // --- alinhar e distribuir os escolhidos (um só: em relação ao bloco de fora)
   function alinhar(modo) {
@@ -413,7 +445,11 @@
       if (L.includes('n')) { m.alt = arr.h - ddy / z; m.dy = arr.dy + ddy; }
       mexer(m); enviarSel(); return;
     }
-    if (!e.altKey) { const s_ = encaixarArrasto(arr.u, ddx, ddy, arr.alvos); ddx = s_.ddx; ddy = s_.ddy; mostrarGuias(s_.linhas); } else mostrarGuias([]);
+    let linhas = [];
+    if (!e.altKey) { const s_ = encaixarArrasto(arr.u, ddx, ddy, arr.alvos); ddx = s_.ddx; ddy = s_.ddy; linhas = s_.linhas; }
+    const pai = (arr.itens[0].el.parentElement || document.body).getBoundingClientRect();
+    const u = arr.u, r = { left: u.left + ddx, top: u.top + ddy, right: u.right + ddx, bottom: u.bottom + ddy, width: u.width, height: u.height };
+    mostrarGuias(linhas, { r, p: pai.width > 0 ? pai : { left: 0, top: 0, right: innerWidth, bottom: innerHeight } });
     for (const it of arr.itens) mexerEl(it.el, { dx: it.dx + ddx, dy: it.dy + ddy, arrasto: true });
     desenharAlcas();
   }, true);
@@ -464,11 +500,17 @@
     else if (m.tipo === 'revelar') revelar(m.seletor);
     else if (m.tipo === 'arquivo') trocarArquivo(m.caminho, m.url);
     else if (m.tipo === 'testarMapa') testarMapa(m.mapa, m.caminho);
+    else if (m.tipo === 'exportarVila') (async () => {
+      for (let t = 0; t < 80 && typeof window.EDITOR_EXPORTAR_VILA !== 'function'; t++) await new Promise((ok) => setTimeout(ok, 250));
+      if (typeof window.EDITOR_EXPORTAR_VILA !== 'function') { enviar({ tipo: 'erroMapa', msg: 'este jogo não exporta a vila (falta window.EDITOR_EXPORTAR_VILA).' }); return; }
+      try { enviar({ tipo: 'vilaExportada', mapa: JSON.parse(JSON.stringify(window.EDITOR_EXPORTAR_VILA())) }); } catch (err) { enviar({ tipo: 'erroMapa', msg: String(err && err.message || err) }); }
+    })();
     else if (m.tipo === 'dados') { dados = m.dados || {}; aplicar(); if (sel && document.contains(sel.el)) { marcarSel(); enviarSel(); } }
     else if (m.tipo === 'editar') { congelar(!!m.ligado); if (!m.ligado) { escolher(null); if (mira) mira.removeAttribute('data-ponte-mira'); } else mandarArvore(); }
     else if (m.tipo === 'mexer') mexer(m.props || {});
     else if (m.tipo === 'alinhar') alinhar(m.modo);
     else if (m.tipo === 'ancorar') ancorar(m.p);
+    else if (m.tipo === 'tocarAnim') { const q = ANIMS[m.nome]; if (q && sel) sel.el.animate(q, { duration: m.qual === 'toque' ? 200 : 300, easing: 'ease-out' }); }
     else if (m.tipo === 'moverGrupo') moverGrupo(m.dx || 0, m.dy || 0);
     else if (m.tipo === 'pai') { const p = sel && sel.el.parentElement; if (p && p.tagName !== 'BODY') escolher(p); }
     else if (m.tipo === 'escolher') { let el = null; try { el = m.seletor && document.querySelector(m.seletor); } catch { /* inválido */ } escolher(el, !!m.somar); }

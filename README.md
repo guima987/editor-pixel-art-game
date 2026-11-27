@@ -44,7 +44,13 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
 | Mapas | Ctrl+Enter | Testar no jogo |
 | Interface | Shift+clique | Escolher vários (alinhar e mover juntos) |
 | Interface | Alt ao arrastar | Solta as guias magnéticas |
+| Pixel art | Ctrl+Shift+N, Ctrl+E | Nova camada, juntar com a de baixo |
+| Pixel art | S, T, Ctrl+B, Ctrl+U | Sombrear, pincel da seleção, seleção vira pincel, ajustar cores |
+| Pixel art | , e . | Quadro anterior e próximo (animação) |
+| Mapas | Ctrl+C / Ctrl+V | Carimbo: copiar e colar um pedaço do mapa |
 | Todas | Ctrl+Z / Ctrl+Y, Ctrl+S | Desfazer, refazer, salvar |
+
+Todos os atalhos podem ser trocados no botão ⌨ do topo.
 
 ## Usar
 
