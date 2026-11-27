@@ -10,6 +10,8 @@ export function miniatura(im, sx, sy, w, h, lado = 48) {
   g.drawImage(im, sx, sy, w, h, Math.round((lado - w * e) / 2), Math.round((lado - h * e) / 2), w * e, h * e);
   return c;
 }
+// Arquivos gravados nesta sessão (caminho no projeto -> data URL), para o jogo de teste usar a versão nova.
+export const alterados = new Map();
 let toastT = 0;
 export function toast(txt) { const el = $('toast'); el.textContent = txt; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3200); }
 export const estado = (txt) => { $('estado').textContent = txt; };

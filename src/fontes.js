@@ -14,7 +14,7 @@ function base64(bytes) {
 }
 const caminhoUrl = (c) => c.split('/').map(encodeURIComponent).join('/');
 
-export function fonteGitHub({ dono, repo, ramo = 'main', token = '' }) {
+export function fonteGitHub({ dono, repo, ramo = '', token = '' }) {
   const cab = (accept = 'application/vnd.github+json') => ({ Accept: accept, ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-GitHub-Api-Version': '2022-11-28' });
   const shas = new Map(); // caminho -> sha do arquivo (para gravar por cima)
   const erro = async (r, oque) => {
@@ -24,9 +24,15 @@ export function fonteGitHub({ dono, repo, ramo = 'main', token = '' }) {
     if (r.status === 404) return new Error(`${oque}: não encontrado (repositório privado sem token, nome ou ramo errado).`);
     return new Error(`${oque}: ${r.status} ${msg}`);
   };
-  return {
-    tipo: 'github', nome: `${dono}/${repo} (${ramo})`, podeGravar: !!token, dono, repo, ramo,
+  const fonte = {
+    tipo: 'github', nome: `${dono}/${repo}`, podeGravar: !!token, dono, repo, ramo,
     async listar() {
+      if (!ramo) { // sem ramo: o padrão do repositório
+        const r = await fetch(`${API}/repos/${dono}/${repo}`, { headers: cab() });
+        if (!r.ok) throw await erro(r, 'Abrir o repositório');
+        ramo = (await r.json()).default_branch || 'main';
+      }
+      fonte.ramo = ramo; fonte.nome = `${dono}/${repo} (${ramo})`;
       const r = await fetch(`${API}/repos/${dono}/${repo}/git/trees/${encodeURIComponent(ramo)}?recursive=1`, { headers: cab() });
       if (!r.ok) throw await erro(r, 'Listar o repositório');
       const j = await r.json();
@@ -56,6 +62,7 @@ export function fonteGitHub({ dono, repo, ramo = 'main', token = '' }) {
       return j.commit?.html_url || '';
     },
   };
+  return fonte;
 }
 
 export async function fontePasta(dir) {

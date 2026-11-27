@@ -1,7 +1,7 @@
 // Editor de pixel art: abas com várias artes, lápis, pincel, borracha, linhas e formas, balde, trocar cor,
 // conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar tela e redimensionar, copiar e colar entre
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
-import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes } from './util.js';
+import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados } from './util.js';
 
 let projeto = null;
 const px = {
@@ -424,6 +424,7 @@ async function salvarArte(comoNova = false) {
     await projeto.fonte.gravar(caminho, new Uint8Array(await blob.arrayBuffer()), `Editor de pixel art: ${caminho}`);
     if (!projeto.arquivos.some((a) => a.caminho === caminho)) { projeto.arquivos.push({ caminho, tamanho: blob.size }); montarListaArtes(); }
     miniaturas.delete(caminho);
+    alterados.set(caminho, d.cv.toDataURL('image/png'));
     d.origem = caminho; d.nome = caminho.split('/').pop(); d.sujo = false; d.salvo = new Date().toLocaleTimeString('pt-BR'); montarDocs(); montarOpcoesPixel();
     toast(projeto.fonte.tipo === 'github' ? `Salvo no GitHub: ${caminho} (um commit).` : `Salvo: ${caminho}`);
   } catch (e) { toast('Não deu para salvar: ' + e.message); } finally { $('pxSalvar').disabled = false; }

@@ -1,7 +1,7 @@
 // Aba Interface: o jogo roda em duas telas de celular (em pé e deitado). No modo editar, a ponte.js dentro do
 // jogo congela tudo; à esquerda aparece a árvore de nós da tela (mãe e filhos), à direita as propriedades do
 // escolhido (posição, tamanho, escrita, cores e painel de cada estado do botão). Ctrl+Z desfaz, zoom aproxima.
-import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl } from './util.js';
+import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados } from './util.js';
 
 const TELAS = [
   { id: 'retrato', nome: 'Em pé', w: 390, h: 844 },
@@ -91,7 +91,9 @@ for (const [id, v] of [['ifVerAmbas', 'ambas'], ['ifVerRetrato', 'retrato'], ['i
   $(id).onclick = () => { mostrar = v; for (const b of ['ifVerAmbas', 'ifVerRetrato', 'ifVerPaisagem']) $(b).classList.toggle('ativo', b === id); if (v !== 'ambas') trocarArvore(v); escalar(); };
 }
 window.addEventListener('resize', escalar);
-export const mostrarInterface = () => escalar();
+let alteradosNoJogo = 0;
+// Voltando à aba depois de salvar artes: recarrega o jogo para ele mostrar as novas.
+export const mostrarInterface = () => { if (projeto && alterados.size !== alteradosNoJogo) carregarJogo(); else escalar(); };
 
 async function textoDaPonte() {
   if (!ponteTexto) { const r = await fetch(new URL('../ponte/ponte.js', import.meta.url)); ponteTexto = (await r.text()).replace(/<\/script/gi, '<\\/script'); }
@@ -105,6 +107,7 @@ async function carregarJogo() {
   const aviso = $('ifAvisoJogo');
   if (!projeto) return;
   arvores.retrato = []; arvores.paisagem = []; montarArvore();
+  alteradosNoJogo = alterados.size;
   if (!end) { $('ifTelas').innerHTML = '<p class="vazio">Diga qual é o jogo: um arquivo HTML do projeto ou o endereço do jogo publicado (campo “Jogo” à esquerda, ou na aba Projeto).</p>'; TELAS.forEach((t) => { t.fr = null; }); return; }
   montarTelas();
   if (/^https?:\/\//i.test(end)) {
@@ -120,7 +123,10 @@ async function carregarJogo() {
     aviso.textContent = f.tipo === 'github'
       ? 'Rodando o HTML do repositório. Imagens e arquivos ao lado dele carregam; jogos com vários scripts em módulos rodam melhor pelo endereço publicado (GitHub Pages).'
       : 'Rodando o HTML da pasta. Jogos de um arquivo só funcionam direto; para jogos com vários arquivos, use o endereço de um servidor.';
-    const cabeca = `${base ? `<base href="${escHtml(base)}">` : ''}<script>${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
+    // Artes salvas nesta sessão vão junto (o jogo pede pelo caminho no projeto; a ponte troca pela versão nova).
+    const novas = JSON.stringify(Object.fromEntries(alterados)).replace(/</g, '\\u003c');
+    const raiz = f.tipo === 'github' ? `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/` : '';
+    const cabeca = `${base ? `<base href="${escHtml(base)}">` : ''}<script>window.ARQUIVOS_EDITOR=${novas};window.RAIZ_EDITOR=${JSON.stringify(raiz)};${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
     html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + cabeca) : cabeca + html;
     for (const t of TELAS) t.fr.srcdoc = html;
   }

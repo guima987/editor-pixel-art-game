@@ -41,7 +41,7 @@ async function usarFonte(fonte, lembrar) {
 
 async function abrirGitHub(dono, repo, ramo, token) {
   if (!dono || !repo) { toast('Preencha o dono e o repositório.'); return; }
-  const ok = await usarFonte(fonteGitHub({ dono, repo, ramo: ramo || 'main', token }), { tipo: 'github', dono, repo, ramo: ramo || 'main' });
+  const ok = await usarFonte(fonteGitHub({ dono, repo, ramo, token }), { tipo: 'github', dono, repo, ramo: ramo || '' });
   if (ok && token && $('ghLembrar').checked) guardar.pôr(`token:${dono}/${repo}`, token);
 }
 $('ghAbrir').onclick = () => {
@@ -70,7 +70,7 @@ function montarRecentes() {
   box.innerHTML = r.length ? '' : '<span class="dica">Nenhum ainda.</span>';
   for (const x of r) {
     const b = document.createElement('button');
-    b.textContent = `${x.dono}/${x.repo} (${x.ramo})`;
+    b.textContent = `${x.dono}/${x.repo}${x.ramo ? ` (${x.ramo})` : ''}`;
     b.onclick = () => { $('ghDono').value = x.dono; $('ghRepo').value = x.repo; $('ghRamo').value = x.ramo; const t = guardar.ler(`token:${x.dono}/${x.repo}`); $('ghToken').value = t || ''; $('ghLembrar').checked = !!t; abrirGitHub(x.dono, x.repo, x.ramo, t || ''); };
     box.append(b);
   }
@@ -111,14 +111,14 @@ $('cfgRecarregar').onclick = async () => { if (projeto) await usarFonte(projeto.
 
 window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfaceNaoSalva() || dadosNaoSalvos()) { e.preventDefault(); e.returnValue = ''; } });
 
-// --- início: ?repo=dono/nome&ramo=main abre direto (só leitura se não houver token lembrado)
+// --- início: ?repo=dono/nome&ramo=… abre direto (só leitura se não houver token lembrado)
 iniciarPixel();
 montarRecentes();
 const q = new URLSearchParams(location.search);
 const pedido = q.get('repo');
 if (pedido && /^[\w.-]+\/[\w.-]+$/.test(pedido)) {
   const [dono, repo] = pedido.split('/');
-  $('ghDono').value = dono; $('ghRepo').value = repo; $('ghRamo').value = q.get('ramo') || 'main';
+  $('ghDono').value = dono; $('ghRepo').value = repo; $('ghRamo').value = q.get('ramo') || '';
   const t = guardar.ler(`token:${dono}/${repo}`); if (t) { $('ghToken').value = t; $('ghLembrar').checked = true; }
-  abrirGitHub(dono, repo, q.get('ramo') || 'main', t || '').then(() => abrirAba(q.get('aba') || 'Pixel'));
+  abrirGitHub(dono, repo, q.get('ramo') || '', t || '').then(() => abrirAba(q.get('aba') || 'Pixel'));
 } else abrirAba('Projeto');

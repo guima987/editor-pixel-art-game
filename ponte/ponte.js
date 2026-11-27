@@ -26,6 +26,21 @@
   const ESTADOS = { hover: ':hover', ativo: ':active', desativado: ':disabled', foco: ':focus-visible' };
   let dados = window.INTERFACE_EDITOR || null, tela = null, editando = false, sel = null, arr = null, mira = null, ver = '';
 
+  // --- artes novas vindas do editor (ARQUIVOS_EDITOR: caminho no projeto -> data URL)
+  const novas = window.ARQUIVOS_EDITOR || {};
+  if (Object.keys(novas).length) {
+    const raiz = window.RAIZ_EDITOR || '';
+    const trocar = (v) => {
+      if (typeof v !== 'string' || v.startsWith('data:')) return v;
+      let c = v;
+      try { const u = new URL(v, document.baseURI).href; c = raiz && u.startsWith(raiz) ? decodeURIComponent(u.slice(raiz.length)) : v; } catch { /* fica */ }
+      return novas[c.replace(/^\.?\//, '')] || v;
+    };
+    const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (d && d.set) Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { d.set.call(this, trocar(v)); } });
+    window.__trocarArquivoEditor = trocar;
+  }
+
   // --- congelar: o que o jogo pedir de quadro espera até sair do modo editar
   const rafOriginal = window.requestAnimationFrame.bind(window);
   let fila = [];
