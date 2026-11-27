@@ -5,11 +5,14 @@ import { $, toast, escHtml } from './util.js';
 import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO, textosAtuais, definirTextos, salvarInterface } from './interface.js';
 import { registrar } from './comandos.js';
 
-let projeto = null, itens = new Map(), mudancas = {}; // seletor -> { texto, nome, telas: Set }
+let projeto = null, itens = new Map(), mudancas = {}, lendo = false; // seletor -> { texto, nome, telas: Set }
 window.addEventListener('projeto-pixel', (e) => { projeto = e.detail; itens = new Map(); mudancas = {}; montar(); });
 
 async function lerTextos() {
-  const j = await jogoParaMoldura(); if (j.erro) { toast(j.erro); return; }
+  if (!projeto) { $('txEstado').textContent = 'Abra um projeto na aba Projeto.'; return; }
+  if (lendo) return; lendo = true;
+  $('txEstado').textContent = 'Abrindo o jogo para ler os textos…';
+  const j = await jogoParaMoldura(); if (j.erro) { lendo = false; toast(j.erro); $('txEstado').textContent = 'Não deu para abrir o jogo: ' + j.erro; return; }
   itens = new Map(); mudancas = {};
   $('txEstado').textContent = 'Abrindo o jogo…'; $('txLer').disabled = true;
   const fr = document.createElement('iframe'); fr.setAttribute('sandbox', SANDBOX_JOGO); fr.style.cssText = 'position:fixed;left:-3000px;top:0;width:390px;height:844px;';
@@ -23,7 +26,7 @@ async function lerTextos() {
     pedir({ tipo: 'abrirTela', nome: esperando });
     tempo = setTimeout(proxima, 8000); // tela que não respondeu: segue
   };
-  const fim = () => { window.removeEventListener('message', ouvir); fr.remove(); $('txLer').disabled = false; $('txEstado').textContent = `${itens.size} textos de ${telas.length + 1} telas.`; montar(); };
+  const fim = () => { lendo = false; window.removeEventListener('message', ouvir); fr.remove(); $('txLer').disabled = false; $('txEstado').textContent = `${itens.size} textos de ${telas.length + 1} telas.`; montar(); };
   const ouvir = (e) => {
     const m = e.data; if (e.source !== fr.contentWindow || !m || m.ponte !== 'jogo') return;
     if (m.tipo === 'ola') pedir({ tipo: 'config', tela: 'retrato', dados: dadosInterface() });
@@ -53,5 +56,7 @@ $('txSalvar').onclick = async () => {
   definirTextos(Object.fromEntries(Object.entries(mudancas).map(([s, v]) => [s, v.trim() || null])));
   mudancas = {}; await salvarInterface(); montar(); toast('Textos salvos (no interface.json).');
 };
+// Ao abrir a aba, lê sozinho (da primeira vez).
+export function mostrarTextos() { if (projeto && !itens.size && !lendo) lerTextos(); }
 export const textosNaoSalvos = () => Object.keys(mudancas).length > 0;
 registrar([{ id: 'tx.ler', grupo: 'Textos', nome: 'Ler os textos de todas as telas do jogo', fazer: () => { $('abaTextos').click(); lerTextos(); } }]);

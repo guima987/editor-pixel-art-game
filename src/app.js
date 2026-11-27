@@ -5,7 +5,7 @@ import { iniciarPixel, definirProjetoPixel, artesNaoSalvas, pendentesPixel, rasc
 import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface, pendenteInterface, rascunhoInterface, restaurarInterface } from './interface.js';
 import { definirProjetoDados, dadosNaoSalvos, pendenteDados, rascunhoDados, restaurarDados, abrirDados } from './dados.js';
 import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas, pendenteMapa, rascunhoMapa, restaurarMapa, mostrarMudancasMapa } from './mapas.js';
-import { textosNaoSalvos } from './textos.js';
+import { textosNaoSalvos, mostrarTextos } from './textos.js';
 import './arquivos.js';
 import './sons.js';
 import { registrar, abrirPaleta, abrirAtalhos } from './comandos.js';
@@ -21,6 +21,7 @@ function abrirAba(nome) {
   for (const [n, v] of Object.entries(ABAS)) { $('aba' + n).classList.toggle('ativo', n === nome); $(v).hidden = n !== nome; }
   if (nome === 'Interface') requestAnimationFrame(mostrarInterface);
   if (nome === 'Mapas') requestAnimationFrame(mostrarMapas);
+  if (nome === 'Textos') requestAnimationFrame(mostrarTextos);
   guardar.pôr('aba', nome);
 }
 for (const n of Object.keys(ABAS)) $('aba' + n).onclick = () => abrirAba(n);
