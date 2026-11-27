@@ -15,7 +15,11 @@
  *                   "painel": "<id>" | "nenhum", "texto": "…", "fonte": 16, "oculto": true, "larg": 120, "alt": 40,
  *                   "estados": { "hover": { "cor", "fundo", "painel" }, "ativo": {…}, "desativado": {…}, "foco": {…} } } },
  *     "paisagem": { ... },
- *     "paineis":  { "<id>": { "src": "data:image/png;base64,…", "corte": [cima, direita, baixo, esquerda] } } }
+ *                   "anc": { "p": "tl|tc|tr|ml|mc|mr|bl|bc|br", "x": 0, "y": 0 }, (preso a um canto ou ao centro da tela)
+ *                   "familia": "…", "peso": 700, "espaco": 1, "contorno": { "cor", "px" }, "sombraTxt": { "cor", "x", "y" } } },
+ *     "paineis":  { "<id>": { "src": "data:image/png;base64,…", "corte": [cima, direita, baixo, esquerda] } },
+ *     "novos":    [{ "id": "a1b2", "tipo": "texto|imagem|painel|botao", "pai": "<seletor>", "texto": "…", "src": "data:…", "w": 120, "h": 40 }] }
+ *   (os novos são elementos criados no editor: aparecem com o id "ed-<id>" e se ajustam como qualquer outro)
  */
 (function () {
   'use strict';
@@ -91,8 +95,25 @@
     if (!p && COR_OK.test(a.fundo || '')) r += `background:${a.fundo}!important;`;
     return r;
   }
+  const FAMILIA_OK = /^[\w\s,'"-]+$/;
   function regra(a, paineis) {
-    let r = `translate:${Math.round(+a.dx || 0)}px ${Math.round(+a.dy || 0)}px!important;`;
+    const anc = a.anc && /^[tmb][lcr]$/.test(a.anc.p) ? a.anc : null;
+    const cx = anc && anc.p[1] === 'c', cy = anc && anc.p[0] === 'm';
+    const tx = cx ? `calc(-50% + ${Math.round(+a.dx || 0)}px)` : `${Math.round(+a.dx || 0)}px`, ty = cy ? `calc(-50% + ${Math.round(+a.dy || 0)}px)` : `${Math.round(+a.dy || 0)}px`;
+    let r = `translate:${tx} ${ty}!important;`;
+    if (anc) {
+      const x = Math.round(+anc.x || 0), y = Math.round(+anc.y || 0);
+      r += 'position:fixed!important;margin:0!important;inset:auto!important;';
+      r += anc.p[1] === 'l' ? `left:${x}px!important;` : anc.p[1] === 'r' ? `right:${x}px!important;` : `left:calc(50% + ${x}px)!important;`;
+      r += anc.p[0] === 't' ? `top:${y}px!important;` : anc.p[0] === 'b' ? `bottom:${y}px!important;` : `top:calc(50% + ${y}px)!important;`;
+    }
+    if (a.familia && FAMILIA_OK.test(a.familia)) r += `font-family:${a.familia}!important;`;
+    if (a.peso) r += `font-weight:${+a.peso === 700 ? 700 : 400}!important;`;
+    if (a.espaco) r += `letter-spacing:${+a.espaco}px!important;`;
+    const sombras = [];
+    if (a.contorno && COR_OK.test(a.contorno.cor || '') && +a.contorno.px > 0) { const p = Math.min(4, +a.contorno.px); for (const [i, j] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) sombras.push(`${i * p}px ${j * p}px 0 ${a.contorno.cor}`); }
+    if (a.sombraTxt && COR_OK.test(a.sombraTxt.cor || '')) sombras.push(`${+a.sombraTxt.x || 0}px ${+a.sombraTxt.y || 0}px 0 ${a.sombraTxt.cor}`);
+    if (sombras.length) r += `text-shadow:${sombras.join(',')}!important;`;
     if (a.esc && a.esc !== 1) r += `scale:${(+a.esc).toFixed(2)}!important;`;
     if (a.fonte > 0) r += `font-size:${Math.round(+a.fonte)}px!important;`;
     if (a.oculto) r += 'visibility:hidden!important;';
@@ -148,11 +169,36 @@
     if (editando) { clearTimeout(arvoreT); arvoreT = setTimeout(mandarArvore, 400); }
     if (pendente) return;
     pendente = true;
-    Promise.resolve().then(() => { pendente = false; aplicarTextos(); });
+    Promise.resolve().then(() => { pendente = false; aplicandoTexto = true; try { garantirNovos(); } finally { aplicandoTexto = false; } aplicarTextos(); });
   });
   matchMedia('(orientation: portrait)').addEventListener?.('change', () => aplicarTextos());
+  // Elementos criados no editor: existem enquanto estiverem em dados.novos.
+  function garantirNovos() {
+    if (!document.body) return;
+    const lista = (dados && Array.isArray(dados.novos)) ? dados.novos : [], ids = new Set();
+    for (const n of lista) {
+      if (!n || !/^[\w-]+$/.test(n.id || '')) continue;
+      ids.add('ed-' + n.id);
+      let el = document.getElementById('ed-' + n.id);
+      let pai = null; try { pai = n.pai && SEL_OK.test(n.pai) ? document.querySelector(n.pai) : null; } catch { /* inválido */ }
+      pai = pai || document.body;
+      if (!el) {
+        el = document.createElement(n.tipo === 'botao' ? 'button' : n.tipo === 'imagem' ? 'img' : 'div');
+        el.id = 'ed-' + n.id; el.setAttribute('data-ed-novo', n.tipo);
+        el.style.cssText = 'position:absolute;left:0;top:0;z-index:40;box-sizing:border-box;';
+        pai.appendChild(el);
+      } else if (el.parentElement !== pai) pai.appendChild(el);
+      if (n.w) el.style.width = `${+n.w}px`; if (n.h) el.style.height = `${+n.h}px`;
+      if (n.tipo === 'imagem') { if (/^data:image\/png;base64,[\w+/=]+$/.test(n.src || '') && el.getAttribute('src') !== n.src) el.setAttribute('src', n.src); el.style.imageRendering = 'pixelated'; el.alt = ''; }
+      else if (n.tipo === 'painel') { if (!el.style.background) el.style.background = 'rgba(0,0,0,.35)'; }
+      else if (!el.hasAttribute('data-ponte-texto') && el.textContent !== (n.texto || '')) el.textContent = n.texto || '';
+      if (n.tipo === 'texto') { el.style.color = el.style.color || '#fff'; el.style.whiteSpace = 'nowrap'; }
+    }
+    document.querySelectorAll('[data-ed-novo]').forEach((el) => { if (!ids.has(el.id)) el.remove(); });
+  }
   function aplicar() {
     if (document.body && !aplicar.vigiando) { aplicar.vigiando = true; vigia.observe(document.body, { childList: true, subtree: true, characterData: true }); }
+    aplicandoTexto = true; try { garantirNovos(); } finally { aplicandoTexto = false; }
     aplicarTextos();
     let st = document.getElementById('ponteEditorCss');
     if (!st) { st = document.createElement('style'); st.id = 'ponteEditorCss'; (document.head || document.documentElement).appendChild(st); }
@@ -244,12 +290,23 @@
     if (a.larg) a.larg = Math.max(1, Math.round(+a.larg)); if (a.alt) a.alt = Math.max(1, Math.round(+a.alt));
     limpar(a);
     a.esc = Math.max(0.3, Math.min(3, Math.round((a.esc || 1) * 100) / 100));
-    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt;
+    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt && !a.anc && !a.familia && !a.peso && !a.espaco && !a.contorno && !a.sombraTxt;
     if (vazio) delete dados[tela][seletor]; else dados[tela][seletor] = a;
     aplicar();
     enviar({ tipo: 'ajuste', seletor, valores: vazio ? null : a, arrasto: !!arrasto, lote: lote || 0 });
   }
   function mexer(mud) { if (sel) { mexerEl(sel.el, mud); desenharAlcas(); } }
+  // Prender ao canto/centro sem pular: calcula a distância de agora até o ponto escolhido.
+  function ancorar(p) {
+    if (!sel) return;
+    const el = sel.el, v = valores(sel.seletor);
+    if (!p) { mexer({ anc: null, dx: 0, dy: 0 }); enviarSel(); return; }
+    const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, cs = getComputedStyle(el);
+    const x = p[1] === 'l' ? r.left : p[1] === 'r' ? W - r.right : r.left + r.width / 2 - W / 2;
+    const y = p[0] === 't' ? r.top : p[0] === 'b' ? H - r.bottom : r.top + r.height / 2 - H / 2;
+    mexer({ anc: { p, x: Math.round(x), y: Math.round(y) }, dx: 0, dy: 0, larg: v.larg || Math.round(parseFloat(cs.width) || 0) || null });
+    enviarSel();
+  }
 
   // --- alças de tamanho (8 quadradinhos em volta do escolhido)
   let alcas = null, guias = null;
@@ -401,7 +458,7 @@
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (!m || m.ponte !== 'editor') return;
-    if (m.tipo === 'config') { tela = m.tela; dados = m.dados || {}; aplicar(); enviar({ tipo: 'pronto' }); if (telasJogo) enviar({ tipo: 'telas', nomes: Object.keys(telasJogo) }); }
+    if (m.tipo === 'config') { tela = m.tela; dados = m.dados || {}; aplicar(); enviar({ tipo: 'pronto', fontes: [...new Set([...(document.fonts || [])].map((f) => f.family.replace(/["']/g, '')))] }); if (telasJogo) enviar({ tipo: 'telas', nomes: Object.keys(telasJogo) }); }
     else if (m.tipo === 'telas') enviar({ tipo: 'telas', nomes: Object.keys(telasJogo || {}) });
     else if (m.tipo === 'abrirTela') abrirTela(m.nome);
     else if (m.tipo === 'revelar') revelar(m.seletor);
@@ -411,6 +468,7 @@
     else if (m.tipo === 'editar') { congelar(!!m.ligado); if (!m.ligado) { escolher(null); if (mira) mira.removeAttribute('data-ponte-mira'); } else mandarArvore(); }
     else if (m.tipo === 'mexer') mexer(m.props || {});
     else if (m.tipo === 'alinhar') alinhar(m.modo);
+    else if (m.tipo === 'ancorar') ancorar(m.p);
     else if (m.tipo === 'moverGrupo') moverGrupo(m.dx || 0, m.dy || 0);
     else if (m.tipo === 'pai') { const p = sel && sel.el.parentElement; if (p && p.tagName !== 'BODY') escolher(p); }
     else if (m.tipo === 'escolher') { let el = null; try { el = m.seletor && document.querySelector(m.seletor); } catch { /* inválido */ } escolher(el, !!m.somar); }

@@ -27,10 +27,22 @@ Feito primeiro para computador (mouse e teclado). Ordem: um pouco de cada aba em
 **Geral**
 - [x] Paleta de comandos (Ctrl+K: buscar e rodar qualquer comando)
 
-## Rodada 2
-**Pixel art**: camadas (esconder, opacidade, travar, juntar) · paletas do jogo · contorno e sombra automáticos · antes e depois
-**Mapas**: autotile com o visual de verdade do jogo · pincel aleatório · carimbo (copiar e colar pedaço do mapa)
-**Interface**: âncoras (preso a canto/centro) · fontes, contorno e sombra do texto · criar elementos novos (texto, imagem, painel, botão)
+## Rodada 2 (feita)
+**Pixel art**
+- [x] Camadas: esconder, opacidade, travar, renomear, subir/descer, duplicar, juntar, achatar (guardadas em editor/camadas/)
+- [x] Paletas do jogo (editor/paletas.json): escolher cor, pôr cores, aviso de pixels fora e "ajustar à paleta"
+- [x] Contorno automático (cor 1, com ou sem diagonais) e sombra ↘ (cor 2)
+- [x] Antes e depois (como abriu ou foi salva, ao lado)
+
+**Mapas**
+- [x] Autotile com o desenho do jogo (biblioteca.terrenos: bloco 3×3 de bordas + 2×2 cantos), com chave para ver em cores
+- [x] Pincel aleatório (Ctrl+clique nas peças ou Ctrl+arrastar na folha)
+- [x] Carimbo: Ctrl+C no pedaço escolhido (objetos, ladrilhos e terrenos), Ctrl+V cola até em outro mapa
+
+**Interface**
+- [x] Âncoras (9 pontos da tela ou solto)
+- [x] Fonte (do jogo ou comuns), negrito, espaço entre letras, contorno e sombra do texto
+- [x] Criar elementos novos: texto, botão, painel e imagem
 
 ## Rodada 3
 **Pixel art**: animação (quadros e linha do tempo, onion skin, tocar com fps, folha de sprites) · sombreamento pela paleta ·

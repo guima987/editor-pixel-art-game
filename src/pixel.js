@@ -27,16 +27,40 @@ function novoDoc(origem, nome, im, reg) {
   g.drawImage(im, reg ? reg.x : 0, reg ? reg.y : 0, w, h, 0, 0, w, h);
   const d = { id: 'd' + Math.random().toString(36).slice(2, 8), nome, origem, w, h, dados: g.getImageData(0, 0, w, h).data, desfazer: [], refazer: [], sujo: false, cam: null, sel: null, flut: null, quad: null, salvo: null };
   d.cv = c; d.g = g;
+  // Camadas: d.dados é sempre a camada ativa (as ferramentas pintam nela); d.cv é o resultado de todas.
+  d.camadas = [camadaNova(d, 'Camada 1', d.dados)]; d.ativa = 0;
+  guardarOriginal(d);
   return d;
 }
-function atualizarCv(d) { if (d.cv.width !== d.w || d.cv.height !== d.h) { d.cv.width = d.w; d.cv.height = d.h; } d.g.putImageData(new ImageData(new Uint8ClampedArray(d.dados), d.w, d.h), 0, 0); d.mudou = (d.mudou || 0) + 1; }
-function guardarPx(d) { d.desfazer.push({ w: d.w, h: d.h, dados: new Uint8ClampedArray(d.dados) }); if (d.desfazer.length > 200) d.desfazer.shift(); d.refazer = []; d.sujo = true; montarDocs(); }
+function camadaNova(d, nome, dados) {
+  const [cv, g] = canvasDe(d.w, d.h);
+  return { nome, dados: dados || new Uint8ClampedArray(d.w * d.h * 4), visivel: true, opacidade: 1, travada: false, cv, g };
+}
+const sincronizar = (d) => { d.camadas[d.ativa].dados = d.dados; };
+function atualizarCv(d, todas = false) {
+  sincronizar(d);
+  if (d.cv.width !== d.w || d.cv.height !== d.h) { d.cv.width = d.w; d.cv.height = d.h; todas = true; }
+  d.camadas.forEach((c, i) => {
+    if (c.cv.width !== d.w || c.cv.height !== d.h) { c.cv.width = d.w; c.cv.height = d.h; }
+    if (todas || i === d.ativa) c.g.putImageData(new ImageData(new Uint8ClampedArray(c.dados), d.w, d.h), 0, 0);
+  });
+  d.g.clearRect(0, 0, d.w, d.h);
+  for (const c of d.camadas) if (c.visivel) { d.g.globalAlpha = c.opacidade; d.g.drawImage(c.cv, 0, 0); }
+  d.g.globalAlpha = 1;
+  d.mudou = (d.mudou || 0) + 1;
+}
+const fotoPx = (d) => { sincronizar(d); return { w: d.w, h: d.h, ativa: d.ativa, camadas: d.camadas.map(({ cv, g, ...c }) => ({ ...c, dados: new Uint8ClampedArray(c.dados) })) }; };
+function guardarPx(d) { d.desfazer.push(fotoPx(d)); if (d.desfazer.length > 200) d.desfazer.shift(); d.refazer = []; d.sujo = true; montarDocs(); }
 function voltarPx(d, de, para) {
   if (!de.length) return;
-  para.push({ w: d.w, h: d.h, dados: new Uint8ClampedArray(d.dados) });
-  const s = de.pop(); d.w = s.w; d.h = s.h; d.dados = s.dados; d.sel = null; d.flut = null; d.quad = null;
-  atualizarCv(d); atualizarPaleta(); d.sujo = true; montarDocs(); montarOpcoesPixel();
+  para.push(fotoPx(d));
+  const s = de.pop(); d.w = s.w; d.h = s.h;
+  d.camadas = s.camadas.map((c) => { const n = camadaNova(d, c.nome, c.dados); return Object.assign(n, { visivel: c.visivel, opacidade: c.opacidade, travada: c.travada }); });
+  d.ativa = Math.min(s.ativa, d.camadas.length - 1); d.dados = d.camadas[d.ativa].dados;
+  d.sel = null; d.flut = null; d.quad = null;
+  atualizarCv(d, true); atualizarPaleta(); d.sujo = true; montarDocs(); montarOpcoesPixel(); montarCamadasPx();
 }
+function guardarOriginal(d) { const [c, g] = canvasDe(d.w, d.h); g.drawImage(d.cv, 0, 0); d.original = c; }
 const pegar = (d, x, y) => { const i = (y * d.w + x) * 4; return [d.dados[i], d.dados[i + 1], d.dados[i + 2], d.dados[i + 3]]; };
 // Modo ladrilho: o que passa da borda volta pelo outro lado (para chão e parede que emendam).
 const dobra = (d, x, y) => (px.ladrilho ? [((x % d.w) + d.w) % d.w, ((y % d.h) + d.h) % d.h] : [x, y]);
@@ -71,6 +95,7 @@ function lapisPonto(d, a, x, y, cor) {
   a.pts.splice(-2, 1);
 }
 function pintarPx(d, x, y, c) {
+  if (d.camadas[d.ativa].travada) return; // camada travada não muda
   [x, y] = dobra(d, x, y);
   if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
   if (d.sel && !d.sel.mask[y * d.w + x]) return; // com seleção, só pinta dentro dela
@@ -207,7 +232,7 @@ function montarDocs() {
     const b = document.createElement('div'); b.className = 'doc' + (d.id === px.ativo ? ' ativo' : '');
     b.innerHTML = `${d.sujo ? '<span class="sujo" title="Não salvo"></span>' : ''}<span></span><button class="x" aria-label="Fechar aba">✕</button>`;
     b.querySelector('span:not(.sujo)').textContent = d.nome;
-    b.onclick = () => { px.ativo = d.id; montarDocs(); atualizarPaleta(); montarOpcoesPixel(); };
+    b.onclick = () => { px.ativo = d.id; montarDocs(); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx(); };
     b.querySelector('.x').onclick = (e) => { e.stopPropagation(); fecharDoc(d); };
     b.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); fecharDoc(d); } };
     el.append(b);
@@ -297,6 +322,12 @@ function quadroPixel() {
   g.setTransform(z, 0, 0, z, -Math.round(d.cam.x * z), -Math.round(d.cam.y * z)); g.imageSmoothingEnabled = false;
   g.fillStyle = px.fundo; g.fillRect(0, 0, d.w, d.h);
   g.drawImage(d.cv, 0, 0);
+  if (px.comparar && d.original) { // antes (como abriu ou foi salva), ao lado
+    const ox = d.w + Math.max(2, Math.ceil(d.w / 16));
+    g.fillStyle = px.fundo; g.fillRect(ox, 0, d.original.width, d.original.height); g.drawImage(d.original, ox, 0);
+    g.strokeStyle = 'rgba(154,160,174,0.6)'; g.lineWidth = 1 / d.cam.z; g.strokeRect(ox, 0, d.original.width, d.original.height);
+    g.fillStyle = '#9aa0ae'; g.font = `${12 / d.cam.z}px system-ui`; g.fillText('antes', ox, -4 / d.cam.z); g.fillText('agora', 0, -4 / d.cam.z);
+  }
   if (px.ladrilho) { // a arte repetida em volta, um pouco apagada
     for (const [ox, oy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) { g.fillStyle = px.fundo; g.fillRect(ox * d.w, oy * d.h, d.w, d.h); g.drawImage(d.cv, ox * d.w, oy * d.h); }
     g.fillStyle = 'rgba(14,15,19,0.35)';
@@ -472,7 +503,15 @@ function colarPx(d) {
 }
 
 // --- imagem: espelhar, girar, tela, redimensionar
-function transformar(d, fn) { if (d.flut) fixarFlut(d); guardarPx(d); fn(); atualizarCv(d); montarDocs(); }
+// Espelhar, girar, mudar tela e redimensionar valem para todas as camadas.
+function transformar(d, fn) {
+  if (d.flut) fixarFlut(d);
+  guardarPx(d); sincronizar(d);
+  const w0 = d.w, h0 = d.h; let w1 = w0, h1 = h0;
+  for (const c of d.camadas) { d.w = w0; d.h = h0; d.dados = c.dados; fn(); c.dados = d.dados; w1 = d.w; h1 = d.h; }
+  d.w = w1; d.h = h1; d.dados = d.camadas[d.ativa].dados;
+  atualizarCv(d, true); montarDocs();
+}
 $('pxEspelharH').onclick = () => { const d = docAtivo(); if (!d) return; transformar(d, () => { const o = new Uint8ClampedArray(d.dados.length); for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (let k = 0; k < 4; k++) o[(y * d.w + x) * 4 + k] = d.dados[(y * d.w + d.w - 1 - x) * 4 + k]; d.dados = o; }); };
 $('pxEspelharV').onclick = () => { const d = docAtivo(); if (!d) return; transformar(d, () => { const o = new Uint8ClampedArray(d.dados.length); for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (let k = 0; k < 4; k++) o[(y * d.w + x) * 4 + k] = d.dados[((d.h - 1 - y) * d.w + x) * 4 + k]; d.dados = o; }); };
 $('pxGirar').onclick = () => { const d = docAtivo(); if (!d) return; transformar(d, () => { const o = new Uint8ClampedArray(d.dados.length), w = d.h, h = d.w; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) for (let k = 0; k < 4; k++) o[(x * w + (w - 1 - y)) * 4 + k] = d.dados[(y * d.w + x) * 4 + k]; d.dados = o; d.w = w; d.h = h; }); };
@@ -510,7 +549,33 @@ async function abrirArte(caminho) {
   let im;
   try { im = await imagemDoProjeto(projeto, caminho); } catch (e) { toast('Não deu para abrir: ' + e.message); return; }
   const d = novoDoc(caminho, caminho.split('/').pop(), im);
-  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel();
+  await lerCamadas(d);
+  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx();
+}
+// Camadas ficam num arquivo ao lado (editor/camadas/<arte>.json); o PNG do jogo é sempre o resultado de todas.
+const arqCamadas = (c) => `editor/camadas/${c}.json`;
+async function lerCamadas(d) {
+  if (!projeto || !projeto.arquivos.some((a) => a.caminho === arqCamadas(d.origem))) return;
+  try {
+    const j = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(arqCamadas(d.origem))));
+    if (!j.camadas || j.camadas.length < 2 || j.w !== d.w || j.h !== d.h) return;
+    const lista = [];
+    for (const c of j.camadas) {
+      const im = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = c.png; });
+      const [cv, g] = canvasDe(d.w, d.h); g.drawImage(im, 0, 0);
+      lista.push(Object.assign(camadaNova(d, c.nome, g.getImageData(0, 0, d.w, d.h).data), { visivel: c.visivel !== false, opacidade: c.opacidade ?? 1, travada: !!c.travada }));
+    }
+    d.camadas = lista; d.ativa = clamp(j.ativa || 0, 0, lista.length - 1); d.dados = lista[d.ativa].dados;
+    atualizarCv(d, true); guardarOriginal(d);
+  } catch { /* fica com uma camada */ }
+}
+async function gravarCamadas(d, caminho) {
+  const tem = projeto.arquivos.some((a) => a.caminho === arqCamadas(caminho));
+  if (d.camadas.length < 2 && !tem) return;
+  sincronizar(d);
+  const j = { w: d.w, h: d.h, ativa: d.ativa, camadas: d.camadas.length < 2 ? [] : d.camadas.map((c) => { c.g.putImageData(new ImageData(new Uint8ClampedArray(c.dados), d.w, d.h), 0, 0); return { nome: c.nome, visivel: c.visivel, opacidade: c.opacidade, travada: c.travada, png: c.cv.toDataURL('image/png') }; }) };
+  await projeto.fonte.gravar(arqCamadas(caminho), JSON.stringify(j) + '\n', `Editor de pixel art: camadas de ${caminho}`);
+  if (!tem) projeto.arquivos.push({ caminho: arqCamadas(caminho), tamanho: 0 });
 }
 // Observações das artes (para que serve cada uma no jogo): um arquivo só, caminho -> { nota, criada }.
 let notas = {};
@@ -611,6 +676,8 @@ async function salvarArte(comoNova = false, d = docAtivo()) {
     });
     window.dispatchEvent(new CustomEvent('arte-salva', { detail: { caminho, url } }));
     d.origem = caminho; d.nome = caminho.split('/').pop(); d.sujo = false; d.novo = false; d.salvo = new Date().toLocaleTimeString('pt-BR');
+    try { await gravarCamadas(d, caminho); } catch (e) { toast('A arte foi salva, mas as camadas não: ' + e.message); }
+    guardarOriginal(d);
     if (d.notaPendente) { try { await gravarNota(caminho, d.notaPendente); } catch (e) { toast('A arte foi salva, mas a observação não: ' + e.message); } }
     d.notaPendente = undefined;
     montarDocs(); montarOpcoesPixel();
@@ -698,6 +765,7 @@ export function iniciarPixel() {
 }
 export function definirProjetoPixel(p) { projeto = p; window.dispatchEvent(new CustomEvent('projeto-pixel', { detail: p })); pasta = ''; miniaturas.clear(); montarListaArtes(); lerNotas().then(mostrarNota); }
 export const artesNaoSalvas = () => px.docs.some((d) => d.sujo);
+export { montarCamadasPx };
 
 // --- visualização: grade grande, modo ladrilho, guias
 $('pxGradeTam').onchange = (e) => { px.gradeTam = +e.target.value; };
@@ -728,3 +796,145 @@ registrar([
   { id: 'px.escalar', grupo: 'Pixel art', nome: 'Redimensionar arte…', quando: comDoc, fazer: () => $('pxEscalar').click() },
   { id: 'px.trocaCores', grupo: 'Pixel art', nome: 'Trocar as duas cores', tecla: 'X', quando: naPixel, fazer: () => $('trocaCores').click() },
 ]);
+
+// --- camadas (painel da direita)
+function montarCamadasPx() {
+  const box = $('pxCamadas'), d = docAtivo();
+  if (!d) { box.innerHTML = '<p class="dica">Abra uma arte.</p>'; return; }
+  box.innerHTML = '';
+  [...d.camadas].map((c, i) => [c, i]).reverse().forEach(([c, i]) => {
+    const l = document.createElement('div'); l.className = 'px-camada' + (i === d.ativa ? ' ativo' : '');
+    const [mc, mg] = canvasDe(28, 28); mg.drawImage(miniatura(c.cv, 0, 0, d.w, d.h, 28), 0, 0); mc.className = 'mini';
+    l.innerHTML = `<button class="olho ${c.visivel ? '' : 'fechado'}" title="Mostrar ou esconder">👁</button><span class="rot"></span><button class="trava ${c.travada ? 'ativo' : ''}" title="Travar (não pinta)">🔒</button>`;
+    l.insertBefore(mc, l.querySelector('.rot')); l.querySelector('.rot').textContent = c.nome;
+    l.onclick = () => { sincronizar(d); d.ativa = i; d.dados = c.dados; d.sel = null; montarCamadasPx(); atualizarPaleta(); };
+    l.ondblclick = () => { const n = prompt('Nome da camada:', c.nome); if (n) { c.nome = n; montarCamadasPx(); } };
+    l.querySelector('.olho').onclick = (e) => { e.stopPropagation(); c.visivel = !c.visivel; atualizarCv(d, true); montarCamadasPx(); };
+    l.querySelector('.trava').onclick = (e) => { e.stopPropagation(); c.travada = !c.travada; montarCamadasPx(); };
+    box.append(l);
+  });
+  const c = d.camadas[d.ativa];
+  $('pxOpacidade').value = Math.round(c.opacidade * 100); $('pxOpacidadeTxt').textContent = `${Math.round(c.opacidade * 100)}%`;
+}
+function opCamada(fn) { const d = docAtivo(); if (!d) return; if (d.flut) { guardarPx(d); fixarFlut(d); } guardarPx(d); sincronizar(d); fn(d); d.dados = d.camadas[d.ativa].dados; d.sel = null; atualizarCv(d, true); montarCamadasPx(); atualizarPaleta(); }
+$('pxCamNova').onclick = () => opCamada((d) => { d.camadas.splice(d.ativa + 1, 0, camadaNova(d, `Camada ${d.camadas.length + 1}`)); d.ativa++; });
+$('pxCamDup').onclick = () => opCamada((d) => { const c = d.camadas[d.ativa], n = Object.assign(camadaNova(d, c.nome + ' (cópia)', new Uint8ClampedArray(c.dados)), { opacidade: c.opacidade }); d.camadas.splice(d.ativa + 1, 0, n); d.ativa++; });
+$('pxCamApagar').onclick = () => { const d = docAtivo(); if (!d || d.camadas.length < 2) { toast('A arte precisa de pelo menos uma camada.'); return; } opCamada((d_) => { d_.camadas.splice(d_.ativa, 1); d_.ativa = Math.max(0, d_.ativa - 1); }); };
+$('pxCamSobe').onclick = () => opCamada((d) => { const i = d.ativa; if (i < d.camadas.length - 1) { [d.camadas[i], d.camadas[i + 1]] = [d.camadas[i + 1], d.camadas[i]]; d.ativa++; } });
+$('pxCamDesce').onclick = () => opCamada((d) => { const i = d.ativa; if (i > 0) { [d.camadas[i], d.camadas[i - 1]] = [d.camadas[i - 1], d.camadas[i]]; d.ativa--; } });
+$('pxCamJuntar').onclick = () => {
+  const d = docAtivo(); if (!d || d.ativa === 0) { toast('Escolha uma camada que tenha outra embaixo.'); return; }
+  opCamada((d_) => {
+    const cima = d_.camadas[d_.ativa], baixo = d_.camadas[d_.ativa - 1];
+    cima.g.putImageData(new ImageData(new Uint8ClampedArray(cima.dados), d_.w, d_.h), 0, 0);
+    baixo.g.putImageData(new ImageData(new Uint8ClampedArray(baixo.dados), d_.w, d_.h), 0, 0);
+    baixo.g.globalAlpha = cima.visivel ? cima.opacidade : 0; baixo.g.drawImage(cima.cv, 0, 0); baixo.g.globalAlpha = 1;
+    baixo.dados = baixo.g.getImageData(0, 0, d_.w, d_.h).data;
+    d_.camadas.splice(d_.ativa, 1); d_.ativa--;
+  });
+};
+$('pxCamAchatar').onclick = () => { const d = docAtivo(); if (!d || d.camadas.length < 2) return; opCamada((d_) => { atualizarCv(d_, true); const n = camadaNova(d_, 'Camada 1', d_.g.getImageData(0, 0, d_.w, d_.h).data); d_.camadas = [n]; d_.ativa = 0; }); };
+$('pxOpacidade').oninput = (e) => { const d = docAtivo(); if (!d) return; d.camadas[d.ativa].opacidade = +e.target.value / 100; $('pxOpacidadeTxt').textContent = `${e.target.value}%`; d.sujo = true; atualizarCv(d, true); };
+
+// --- contorno e sombra automáticos (na camada ativa; com seleção, só dentro dela)
+function contorno(d, cor, oito) {
+  const o = new Uint8ClampedArray(d.dados), opaco = (x, y) => x >= 0 && y >= 0 && x < d.w && y < d.h && d.dados[(y * d.w + x) * 4 + 3] > 0;
+  const viz = oito ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+    if (opaco(x, y) || (d.sel && !d.sel.mask[y * d.w + x])) continue;
+    if (viz.some(([a, b]) => opaco(x + a, y + b))) { const i = (y * d.w + x) * 4; o.set(cor, i); }
+  }
+  d.dados = o;
+}
+function sombra(d, cor, dx, dy) {
+  const o = new Uint8ClampedArray(d.dados);
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+    const sx = x - dx, sy = y - dy, i = (y * d.w + x) * 4;
+    if (sx < 0 || sy < 0 || sx >= d.w || sy >= d.h || d.dados[i + 3] > 0 || (d.sel && !d.sel.mask[y * d.w + x])) continue;
+    if (d.dados[(sy * d.w + sx) * 4 + 3] > 0) o.set(cor, i);
+  }
+  d.dados = o;
+}
+const corOuPadrao = (c, p) => (c[3] ? c : p);
+$('pxContorno').onclick = () => { const d = docAtivo(); if (!d) return; guardarPx(d); contorno(d, corOuPadrao(px.cor[0], [34, 28, 40, 255]), $('pxContorno8').checked); atualizarCv(d); atualizarPaleta(); };
+$('pxSombra').onclick = () => { const d = docAtivo(); if (!d) return; guardarPx(d); sombra(d, corOuPadrao(px.cor[1], [0, 0, 0, 110]), 1, 1); atualizarCv(d); atualizarPaleta(); };
+$('pxComparar').onclick = () => { px.comparar = !px.comparar; $('pxComparar').classList.toggle('ativo', px.comparar); };
+
+// --- paletas do jogo (editor/paletas.json: { "Nome": ["#rrggbb", …] })
+let paletas = {}, paletaAtual = '';
+const arqPaletas = () => (projeto && projeto.cfg.paletas) || 'editor/paletas.json';
+const hexDe = (c) => '#' + c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+const rgbDe = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+async function lerPaletas() {
+  paletas = {}; paletaAtual = '';
+  if (projeto && projeto.arquivos.some((a) => a.caminho === arqPaletas())) { try { paletas = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(arqPaletas()))) || {}; } catch { paletas = {}; } }
+  paletaAtual = Object.keys(paletas)[0] || '';
+  montarPaletaJogo();
+}
+function foraDaPaleta(d) {
+  const lista = paletas[paletaAtual]; if (!d || !lista || !lista.length) return 0;
+  const ok = new Set(lista.map((h) => h.toLowerCase())); let n = 0;
+  for (let i = 0; i < d.dados.length; i += 4) if (d.dados[i + 3] && !ok.has(hexDe([d.dados[i], d.dados[i + 1], d.dados[i + 2]]))) n++;
+  return n;
+}
+function montarPaletaJogo() {
+  const sel = $('pxPaletaSel');
+  sel.innerHTML = Object.keys(paletas).length ? Object.keys(paletas).map((n) => `<option ${n === paletaAtual ? 'selected' : ''}>${escHtml(n)}</option>`).join('') : '<option value="">(nenhuma ainda)</option>';
+  const box = $('pxPaletaJogo'); box.innerHTML = '';
+  for (const h of paletas[paletaAtual] || []) {
+    const b = document.createElement('button'); b.style.background = h; b.title = `${h} · esquerdo: cor 1 · direito: cor 2 · Shift+clique: tirar`;
+    b.onclick = (e) => { if (e.shiftKey) { paletas[paletaAtual] = paletas[paletaAtual].filter((x) => x !== h); montarPaletaJogo(); return; } definirCor(0, [...rgbDe(h), 255]); };
+    b.oncontextmenu = (e) => { e.preventDefault(); definirCor(1, [...rgbDe(h), 255]); };
+    box.append(b);
+  }
+  const n = foraDaPaleta(docAtivo());
+  $('pxForaPaleta').textContent = paletas[paletaAtual]?.length ? (n ? `${n} pixel(s) fora da paleta` : 'Tudo dentro da paleta ✓') : '';
+  $('pxAjustarPaleta').hidden = !n;
+}
+$('pxPaletaSel').onchange = (e) => { paletaAtual = e.target.value; montarPaletaJogo(); };
+$('pxPaletaNova').onclick = () => { const n = prompt('Nome da paleta nova:', 'Paleta do jogo'); if (!n) return; paletas[n] = paletas[n] || []; paletaAtual = n; montarPaletaJogo(); };
+$('pxPaletaMais').onclick = () => { if (!paletaAtual) { $('pxPaletaNova').click(); if (!paletaAtual) return; } const h = hexDe(px.cor[0]); if (!paletas[paletaAtual].includes(h)) paletas[paletaAtual].push(h); montarPaletaJogo(); };
+$('pxPaletaDaArte').onclick = () => {
+  const d = docAtivo(); if (!d) return; if (!paletaAtual) { $('pxPaletaNova').click(); if (!paletaAtual) return; }
+  const l = paletas[paletaAtual];
+  for (let i = 0; i < d.dados.length && l.length < 256; i += 4) if (d.dados[i + 3]) { const h = hexDe([d.dados[i], d.dados[i + 1], d.dados[i + 2]]); if (!l.includes(h)) l.push(h); }
+  montarPaletaJogo();
+};
+$('pxPaletaSalvar').onclick = async () => {
+  if (!projeto?.fonte.podeGravar) { toast('Só leitura: coloque um token na aba Projeto.'); return; }
+  try {
+    await projeto.fonte.gravar(arqPaletas(), JSON.stringify(paletas, null, 1) + '\n', 'Editor: paletas do jogo');
+    if (!projeto.arquivos.some((a) => a.caminho === arqPaletas())) projeto.arquivos.push({ caminho: arqPaletas(), tamanho: 0 });
+    toast('Paletas salvas.');
+  } catch (e) { toast('Não deu para salvar: ' + e.message); }
+};
+$('pxAjustarPaleta').onclick = () => {
+  const d = docAtivo(), l = (paletas[paletaAtual] || []).map(rgbDe); if (!d || !l.length) return;
+  guardarPx(d);
+  for (let i = 0; i < d.dados.length; i += 4) {
+    if (!d.dados[i + 3]) continue;
+    let m = l[0], md = Infinity;
+    for (const c of l) { const dd = (c[0] - d.dados[i]) ** 2 * 0.3 + (c[1] - d.dados[i + 1]) ** 2 * 0.59 + (c[2] - d.dados[i + 2]) ** 2 * 0.11; if (dd < md) { md = dd; m = c; } }
+    d.dados[i] = m[0]; d.dados[i + 1] = m[1]; d.dados[i + 2] = m[2];
+  }
+  atualizarCv(d); atualizarPaleta(); montarPaletaJogo();
+};
+setInterval(() => { if (!$('vistaPixel').hidden && paletas[paletaAtual]?.length) { const n = foraDaPaleta(docAtivo()); $('pxForaPaleta').textContent = n ? `${n} pixel(s) fora da paleta` : 'Tudo dentro da paleta ✓'; $('pxAjustarPaleta').hidden = !n; } }, 1500);
+window.addEventListener('projeto-pixel', () => lerPaletas());
+
+registrar([
+  { id: 'px.camNova', grupo: 'Pixel art', nome: 'Nova camada', tecla: 'Ctrl+Shift+N', quando: comDoc, fazer: () => $('pxCamNova').click() },
+  { id: 'px.camDup', grupo: 'Pixel art', nome: 'Duplicar camada', quando: comDoc, fazer: () => $('pxCamDup').click() },
+  { id: 'px.camJuntar', grupo: 'Pixel art', nome: 'Juntar com a camada de baixo', tecla: 'Ctrl+E', quando: comDoc, fazer: () => $('pxCamJuntar').click() },
+  { id: 'px.camAchatar', grupo: 'Pixel art', nome: 'Achatar todas as camadas', quando: comDoc, fazer: () => $('pxCamAchatar').click() },
+  { id: 'px.contorno', grupo: 'Pixel art', nome: 'Contorno automático (cor 1)', quando: comDoc, fazer: () => $('pxContorno').click() },
+  { id: 'px.sombra', grupo: 'Pixel art', nome: 'Sombra automática ↘ (cor 2)', quando: comDoc, fazer: () => $('pxSombra').click() },
+  { id: 'px.comparar', grupo: 'Pixel art', nome: 'Antes e depois', quando: comDoc, fazer: () => $('pxComparar').click() },
+  { id: 'px.ajustarPaleta', grupo: 'Pixel art', nome: 'Ajustar a arte à paleta do jogo', quando: comDoc, fazer: () => $('pxAjustarPaleta').click() },
+]);
+window.addEventListener('keydown', (e) => {
+  if ($('vistaPixel').hidden || e.target.matches('input, select, textarea') || !docAtivo()) return;
+  const k = e.key.toLowerCase();
+  if (temCtrl(e) && e.shiftKey && k === 'n') { e.preventDefault(); $('pxCamNova').click(); }
+  else if (temCtrl(e) && !e.shiftKey && k === 'e') { e.preventDefault(); $('pxCamJuntar').click(); }
+});

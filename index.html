@@ -170,8 +170,20 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 #abrirPaleta { font-size: 12px; padding: 3px 8px; }
 .mp-teste { position: fixed; inset: 5vh 5vw; z-index: 16; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 16px 48px #000a; overflow: hidden; }
 .mp-teste[hidden] { display: none !important; }
+.ancora { display: grid; grid-template-columns: repeat(3, 34px); gap: 3px; }
+.ancora button, #ifSemAncora { padding: 3px; font-size: 14px; }
 .alinhar { display: flex; flex-wrap: wrap; gap: 3px; }
 .alinhar button { min-width: 32px; padding: 3px 6px; font-size: 14px; }
+.px-camadas { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow-y: auto; }
+.px-camada { display: flex; align-items: center; gap: 5px; padding: 2px 4px; border: 1px solid transparent; border-radius: 5px; cursor: pointer; font-size: 12px; }
+.px-camada:hover { background: var(--painel2); }
+.px-camada.ativo { border-color: var(--acento); background: #2a2414; }
+.px-camada .mini { width: 28px; height: 28px; image-rendering: pixelated; background: repeating-conic-gradient(#2a2f3a 0 25%, #20242d 0 50%) 0 0 / 8px 8px; border-radius: 3px; }
+.px-camada .rot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.px-camada button { background: none; border: 0; padding: 1px 3px; font-size: 11px; color: var(--fraco); }
+.px-camada .olho.fechado { opacity: .35; }
+.px-camada .trava { opacity: .35; }
+.px-camada .trava.ativo { opacity: 1; }
 .estados { display: flex; flex-wrap: wrap; gap: 3px; }
 .estados button { padding: 3px 6px; font-size: 11px; }
 .if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
@@ -296,6 +308,11 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
             <div class="linha"><label for="alfaCor">Alfa</label><input type="range" id="alfaCor" min="0" max="255" value="255" style="width:90px"></div>
           </div>
         </div>
+        <h3 style="margin-top:6px">Paleta do jogo</h3>
+        <div class="linha"><select id="pxPaletaSel" aria-label="Paleta" style="flex:1;min-width:0"></select><button id="pxPaletaNova" title="Nova paleta">+</button></div>
+        <div class="paleta" id="pxPaletaJogo"></div>
+        <div class="linha"><button id="pxPaletaMais" title="Põe a cor 1 na paleta">+ cor</button><button id="pxPaletaDaArte" title="Põe as cores da arte na paleta">+ da arte</button><button id="pxPaletaSalvar">Salvar</button></div>
+        <div class="linha"><span class="dica" id="pxForaPaleta"></span><button id="pxAjustarPaleta" hidden title="Troca cada cor pela mais parecida da paleta">Ajustar à paleta</button></div>
         <h3 style="margin-top:6px">Cores da arte</h3>
         <div class="paleta" id="paletaArte"></div>
       </div>
@@ -305,6 +322,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><label>Tela</label><input type="number" id="pxLarg" min="1" max="2048" style="width:58px" aria-label="Largura"> × <input type="number" id="pxAlt" min="1" max="2048" style="width:58px" aria-label="Altura"></div>
         <div class="linha"><select id="pxAncora" aria-label="Âncora"><option value="0,0">Âncora: topo-esq.</option><option value="0.5,0.5">Âncora: centro</option><option value="0.5,1">Âncora: base</option><option value="0,1">Âncora: base-esq.</option></select><button id="pxTela">Mudar tela</button></div>
         <div class="linha"><button id="pxEscalar">Redimensionar arte…</button></div>
+        <div class="linha"><button id="pxContorno" title="Contorno de 1 pixel em volta da arte, na cor 1">Contorno</button><label class="dica" title="Contorno também nas diagonais"><input type="checkbox" id="pxContorno8"> diagonais</label><button id="pxSombra" title="Sombra 1 pixel para baixo e para a direita, na cor 2">Sombra ↘</button></div>
       </div>
     </aside>
     <div class="centro">
@@ -319,12 +337,21 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
         <div class="linha"><label for="pxGradeTam">Grade grande</label><select id="pxGradeTam"><option value="0">nenhuma</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select><label title="Mostra a arte repetida em volta; pintar na borda continua do outro lado"><input type="checkbox" id="pxLadrilho"> Modo ladrilho</label></div>
         <div class="linha"><button id="pxGuiaV" title="Guia vertical (arraste com H ou Espaço)">+ Guia │</button><button id="pxGuiaH" title="Guia horizontal">+ Guia ─</button><button id="pxGuiasLimpar">Tirar guias</button></div>
+        <div class="linha"><button id="pxComparar" title="Mostra como a arte estava (ao abrir ou no último salvo) ao lado">Antes e depois</button></div>
         <div class="linha"><button id="pxPrevia" title="Janela que mostra a arte ao vivo numa cena ou no jogo">▣ Prévia ao vivo</button></div>
       </div>
       <div class="grupo">
         <div class="linha"><button class="primario" id="pxSalvar" title="Ctrl+S">Salvar</button><button id="pxSalvarComo" title="Ctrl+Shift+S">Salvar como…</button><button id="pxNova">Nova arte…</button></div>
         <span class="dica" id="pxInfoSalvo"></span>
         <div class="grupo" id="pxNota" hidden></div>
+      </div>
+      <div class="grupo">
+        <h3>Camadas</h3>
+        <div class="px-camadas" id="pxCamadas"></div>
+        <div class="linha"><label class="dica">Opacidade</label><input type="range" id="pxOpacidade" min="0" max="100" value="100" style="width:110px"><span class="dica" id="pxOpacidadeTxt">100%</span></div>
+        <div class="linha"><button id="pxCamNova" title="Nova camada (Ctrl+Shift+N)">+ Nova</button><button id="pxCamDup">Duplicar</button><button id="pxCamSobe" title="Subir">▲</button><button id="pxCamDesce" title="Descer">▼</button></div>
+        <div class="linha"><button id="pxCamJuntar" title="Juntar com a de baixo (Ctrl+E)">Juntar ↓</button><button id="pxCamAchatar">Achatar</button><button id="pxCamApagar" class="perigo">Apagar</button></div>
+        <span class="dica">Duplo clique renomeia. O jogo recebe o resultado de todas; as camadas ficam guardadas para editar depois.</span>
       </div>
       <div class="grupo">
         <h3>Artes do projeto</h3>
@@ -352,6 +379,12 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <span class="dica">Abra qualquer tela sem precisar jogar até ela: o editor entra no modo editar nela.</span>
       </div>
       <div class="grupo arvore-grupo" id="ifArvoreGrupo">
+        <h3>Criar</h3>
+        <div class="linha"><button id="ifNovoTexto">+ Texto</button><button id="ifNovoBotao">+ Botão</button><button id="ifNovoPainel">+ Painel</button><button id="ifNovaImagem">+ Imagem</button></div>
+        <span class="dica">Entra dentro do escolhido (ou na tela). Depois é só mover, mudar tamanho, texto, cores e painel.</span>
+        <div class="linha"><button id="ifApagarNovo" class="perigo" hidden>Apagar o elemento criado</button></div>
+      </div>
+      <div class="grupo arvore-grupo">
         <h3>Nós da tela</h3>
         <div class="linha abas-tela"><button id="ifArvRetrato" class="ativo">Em pé</button><button id="ifArvPaisagem">Deitado</button><input type="text" id="ifBuscaNo" placeholder="Buscar…" aria-label="Buscar nó" style="flex:1;width:60px"></div>
         <div class="arvore-nos" id="ifArvore"><p class="dica">Aperte “Editar interface” para ver os elementos da tela, quem é mãe e quem é filho.</p></div>
@@ -389,6 +422,15 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
           <label class="linha dica"><input type="checkbox" id="ifOculto"> Esconder</label>
         </div>
         <div class="grupo">
+          <h3>Âncora</h3>
+          <div class="ancora" id="ifAncora">
+            <button data-p="tl" title="Canto de cima à esquerda">↖</button><button data-p="tc" title="Meio de cima">↑</button><button data-p="tr" title="Canto de cima à direita">↗</button>
+            <button data-p="ml" title="Meio da esquerda">←</button><button data-p="mc" title="Centro da tela">•</button><button data-p="mr" title="Meio da direita">→</button>
+            <button data-p="bl" title="Canto de baixo à esquerda">↙</button><button data-p="bc" title="Meio de baixo">↓</button><button data-p="br" title="Canto de baixo à direita">↘</button>
+          </div>
+          <div class="linha"><button data-p="" id="ifSemAncora" title="Volta ao lugar normal do jogo">Solto</button><span class="dica">Preso ao ponto da tela: fica no lugar em qualquer celular.</span></div>
+        </div>
+        <div class="grupo">
           <h3>Alinhar</h3>
           <div class="alinhar" id="ifAlinhar">
             <button data-al="esq" title="À esquerda">⇤</button><button data-al="centroH" title="Centro (horizontal)">↔</button><button data-al="dir" title="À direita">⇥</button>
@@ -401,6 +443,11 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
           <h3>Escrita</h3>
           <div class="linha"><label style="flex:1">Texto <input type="text" id="ifTexto" style="width:100%" placeholder="(o do jogo)"></label></div>
           <div class="linha"><label>Letra <input type="number" class="num" id="ifFonte" min="4" max="200"> px</label><button id="ifFontePadrao">padrão</button></div>
+          <div class="linha"><select id="ifFamilia" aria-label="Fonte" style="flex:1;min-width:0"></select><button id="ifNegrito" title="Negrito"><b>N</b></button></div>
+          <div class="linha"><label>Espaço <input type="number" class="num" id="ifEspaco" step="0.5" title="Entre as letras (px)"></label></div>
+          <div class="linha"><label>Contorno <input type="color" id="ifContornoCor"></label><input type="number" class="num" id="ifContornoPx" min="0" max="4" placeholder="px" title="Grossura do contorno (0 tira)"></div>
+          <div class="linha"><label>Sombra <input type="color" id="ifSombraCor"></label><input type="number" class="num" id="ifSombraX" placeholder="x" title="Para o lado"><input type="number" class="num" id="ifSombraY" placeholder="y" title="Para baixo"></div>
+          <div class="linha"><button id="ifTextoPadrao">Escrita como no jogo</button></div>
         </div>
         <div class="grupo">
           <h3>Aparência</h3>

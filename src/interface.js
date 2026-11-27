@@ -189,7 +189,7 @@ window.addEventListener('message', (e) => {
   const t = TELAS.find((x) => x.fr && x.fr.contentWindow === e.source);
   if (!t) return;
   if (m.tipo === 'ola') { enviar(t, { tipo: 'config', tela: t.id, dados }); if (editando) enviar(t, { tipo: 'editar', ligado: true }); }
-  else if (m.tipo === 'pronto') { t.pronta = true; atualizarModo(); }
+  else if (m.tipo === 'pronto') { t.pronta = true; atualizarModo(); if (m.fontes) { fontesJogo = m.fontes; montarFontes(); } }
   else if (m.tipo === 'telas') { telasDoJogo = m.nomes || []; montarListaTelas(); }
   else if (m.tipo === 'telaAberta') { atualizarModo(); if (t.id === arvTela) enviar(t, { tipo: 'arvore' }); }
   else if (m.tipo === 'erroTela') toast(`A tela “${m.nome}” deu erro: ${m.msg}`);
@@ -218,7 +218,7 @@ function mexer(props) {
   chaveMexer = `${atual.tela}|${atual.seletor}|${props.estado || ''}|${Object.keys(props).join()}`;
   enviar(telaDe(atual.tela), { tipo: 'mexer', props });
 }
-const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null };
+const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null, anc: null, familia: null, peso: null, espaco: null, contorno: null, sombraTxt: null };
 function tecla(key, shift, ctrl) {
   const k = key.toLowerCase();
   if (ctrl && k === 'z' && !shift) { desfazer(); return; }
@@ -314,7 +314,12 @@ function mostrarValores() {
   const v = atual.valores || {}, e = visualDoEstado();
   const pôr = (id, val) => { const el = $(id); if (document.activeElement !== el) el.value = val; };
   pôr('ifDx', Math.round(v.dx || 0)); pôr('ifDy', Math.round(v.dy || 0)); pôr('ifEsc', (v.esc || 1).toFixed(2));
-  pôr('ifLarg', v.larg || ''); pôr('ifAlt', v.alt || ''); $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
+  pôr('ifLarg', v.larg || ''); pôr('ifAlt', v.alt || '');
+  $('ifAncora').querySelectorAll('button').forEach((b) => b.classList.toggle('ativo', (v.anc?.p || '') === b.dataset.p));
+  $('ifFamilia').value = v.familia || ''; $('ifNegrito').classList.toggle('ativo', +v.peso === 700); pôr('ifEspaco', v.espaco || '');
+  $('ifContornoCor').value = v.contorno?.cor || '#000000'; pôr('ifContornoPx', v.contorno?.px || '');
+  $('ifSombraCor').value = v.sombraTxt?.cor || '#000000'; pôr('ifSombraX', v.sombraTxt?.x ?? ''); pôr('ifSombraY', v.sombraTxt?.y ?? '');
+  $('ifApagarNovo').hidden = !/^#ed-[\w-]+$/.test(atual.seletor); $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
   $('ifGrupoInfo').textContent = atual.n > 1 ? `${atual.n} escolhidos (Shift+clique põe ou tira): alinhar e mover valem para todos.` : 'Um escolhido: alinha em relação ao bloco de fora. Shift+clique escolhe vários.';
   $('ifDistH').disabled = $('ifDistV').disabled = atual.n < 3;
   $('ifOculto').checked = !!v.oculto;
@@ -336,11 +341,72 @@ $('ifDx').oninput = (e) => mexer({ dx: +e.target.value || 0 });
 $('ifLarg').oninput = (e) => mexer({ larg: +e.target.value > 0 ? +e.target.value : null });
 $('ifAlt').oninput = (e) => mexer({ alt: +e.target.value > 0 ? +e.target.value : null });
 $('ifTamAuto').onclick = () => mexer({ larg: null, alt: null });
+// Âncora: preso a um canto ou ao meio da tela (fica no lugar em qualquer celular)
+$('ifSemAncora').onclick = () => { if (atual) { ultimo.forcar = true; enviar(telaDe(atual.tela), { tipo: 'ancorar', p: '' }); } };
+$('ifAncora').onclick = (e) => { const b = e.target.closest('button[data-p]'); if (b && atual) { ultimo.forcar = true; enviar(telaDe(atual.tela), { tipo: 'ancorar', p: b.dataset.p }); } };
+// Fonte, negrito, espaço entre letras, contorno e sombra do texto
+let fontesJogo = [];
+const FONTES = ['', 'system-ui, sans-serif', 'monospace', 'serif', "'Courier New', monospace", "'Trebuchet MS', sans-serif", "Georgia, serif", "Impact, sans-serif"];
+function montarFontes() {
+  const sel = $('ifFamilia'), v = sel.value;
+  sel.innerHTML = [...fontesJogo.map((f) => `'${f}'`), ...FONTES].map((f) => `<option value="${escHtml(f)}">${f ? escHtml(f.replace(/'/g, '')) + (fontesJogo.some((j) => `'${j}'` === f) ? ' (do jogo)' : '') : 'padrão do jogo'}</option>`).join('');
+  sel.value = v;
+}
+montarFontes();
+$('ifFamilia').onchange = (e) => mexer({ familia: e.target.value || null });
+$('ifNegrito').onclick = () => { const v = atual?.valores || {}; mexer({ peso: +v.peso === 700 ? null : 700 }); };
+$('ifEspaco').oninput = (e) => mexer({ espaco: +e.target.value || null });
+const contornoAtual = () => ({ cor: $('ifContornoCor').value, px: +$('ifContornoPx').value || 0 });
+$('ifContornoCor').oninput = () => mexer({ contorno: contornoAtual().px ? contornoAtual() : { ...contornoAtual(), px: 1 } });
+$('ifContornoPx').oninput = () => mexer({ contorno: contornoAtual().px ? contornoAtual() : null });
+const sombraAtual = () => ({ cor: $('ifSombraCor').value, x: +$('ifSombraX').value || 0, y: +$('ifSombraY').value || 0 });
+$('ifSombraCor').oninput = () => { const s = sombraAtual(); if (!s.x && !s.y) { s.x = 1; s.y = 1; } mexer({ sombraTxt: s }); };
+$('ifSombraX').oninput = $('ifSombraY').oninput = () => { const s = sombraAtual(); mexer({ sombraTxt: s.x || s.y ? s : null }); };
+$('ifTextoPadrao').onclick = () => mexer({ familia: null, peso: null, espaco: null, contorno: null, sombraTxt: null });
+
+// Criar elementos novos (texto, imagem, painel, botão) dentro do escolhido ou da tela
+function criarElemento(tipo, extra = {}) {
+  if (!editando) editar(true);
+  const t = atual ? telaDe(atual.tela) : TELAS[0];
+  const id = Math.random().toString(36).slice(2, 8);
+  const pai = atual ? atual.seletor : 'body';
+  registrar('novo|' + id); ultimo.forcar = true;
+  dados.novos = Array.isArray(dados.novos) ? dados.novos : [];
+  const base = { texto: { w: 0, h: 0, texto: 'Texto novo' }, botao: { w: 0, h: 0, texto: 'Botão' }, painel: { w: 120, h: 60 }, imagem: {} }[tipo];
+  dados.novos.push(Object.assign({ id, tipo, pai }, base, extra));
+  for (const k of Object.keys(dados.novos.at(-1))) if (dados.novos.at(-1)[k] === 0) delete dados.novos.at(-1)[k];
+  enviarTodas({ tipo: 'dados', dados });
+  setTimeout(() => { enviar(t, { tipo: 'escolher', seletor: '#ed-' + id }); enviarTodas({ tipo: 'arvore' }); }, 120);
+  atualizarConta();
+}
+$('ifNovoTexto').onclick = () => criarElemento('texto');
+$('ifNovoBotao').onclick = () => criarElemento('botao');
+$('ifNovoPainel').onclick = () => criarElemento('painel');
+$('ifNovaImagem').onclick = async () => {
+  const imgs = projeto.arquivos.filter((a) => /\.png$/i.test(a.caminho)).map((a) => a.caminho);
+  const c = prompt(`Caminho da imagem no projeto (ex.: ${imgs[0] || 'assets/ui/icone.png'}):`, imgs.find((x) => /ui\//.test(x)) || imgs[0] || '');
+  if (!c) return;
+  if (!projeto.arquivos.some((a) => a.caminho === c)) { toast('Não achei essa imagem no projeto.'); return; }
+  try { const bytes = await projeto.fonte.ler(c), im = await imagemDeBytes(bytes); criarElemento('imagem', { src: await dataUrlDeBytes(bytes), w: im.width * 2, h: im.height * 2, origem: c }); } catch (e) { toast('Não deu para usar essa imagem: ' + e.message); }
+};
+$('ifApagarNovo').onclick = () => {
+  if (!atual || !/^#ed-/.test(atual.seletor)) return;
+  const id = atual.seletor.slice(4);
+  registrar('apaga|' + id); ultimo.forcar = true;
+  dados.novos = (dados.novos || []).filter((n) => n.id !== id);
+  for (const t of ['retrato', 'paisagem']) if (dados[t]) delete dados[t][atual.seletor];
+  atual = null; mostrarSel(); enviarTodas({ tipo: 'dados', dados }); enviarTodas({ tipo: 'arvore' }); atualizarConta();
+};
 $('ifAlinhar').onclick = (e) => { const b = e.target.closest('button[data-al]'); if (b && atual) enviar(telaDe(atual.tela), { tipo: 'alinhar', modo: b.dataset.al }); };
 $('ifDy').oninput = (e) => mexer({ dy: +e.target.value || 0 });
 $('ifEsc').oninput = (e) => mexer({ esc: +e.target.value || 1 });
 $('ifOculto').onchange = (e) => mexer({ oculto: e.target.checked });
-$('ifTexto').oninput = (e) => mexer({ texto: e.target.value === '' ? null : e.target.value });
+$('ifTexto').oninput = (e) => {
+  // Elemento criado no editor: o texto é dele (vale em pé e deitado); nos do jogo, é um ajuste por orientação.
+  const novo = atual && /^#ed-/.test(atual.seletor) && (dados.novos || []).find((n) => '#ed-' + n.id === atual.seletor);
+  if (novo) { registrar('textoNovo|' + novo.id); novo.texto = e.target.value; enviarTodas({ tipo: 'dados', dados }); atualizarConta(); return; }
+  mexer({ texto: e.target.value === '' ? null : e.target.value });
+};
 $('ifFonte').oninput = (e) => mexer({ fonte: +e.target.value > 0 ? +e.target.value : null });
 $('ifFontePadrao').onclick = () => mexer({ fonte: null });
 $('ifCor').oninput = (e) => mexer(comEstado({ cor: e.target.value }));
@@ -495,3 +561,12 @@ registrarComandos([
   { id: 'if.zoomCaber', grupo: 'Interface', nome: 'Zoom: caber', quando: naAba, fazer: () => $('ifZoomAjustar').click() },
 ]);
 registrarDinamicos(() => telasDoJogo.map((n) => ({ id: 'if.tela.' + n, grupo: 'Telas', nome: `Abrir tela: ${n}`, fazer: () => { document.getElementById('abaInterface').click(); abrirTelaJogo(n); } })));
+
+registrarComandos([
+  { id: 'if.novoTexto', grupo: 'Interface', nome: 'Criar texto novo', quando: naAba, fazer: () => $('ifNovoTexto').click() },
+  { id: 'if.novoBotao', grupo: 'Interface', nome: 'Criar botão novo', quando: naAba, fazer: () => $('ifNovoBotao').click() },
+  { id: 'if.novoPainel', grupo: 'Interface', nome: 'Criar painel novo', quando: naAba, fazer: () => $('ifNovoPainel').click() },
+  { id: 'if.novaImagem', grupo: 'Interface', nome: 'Criar imagem nova', quando: naAba, fazer: () => $('ifNovaImagem').click() },
+  ...[['tl', 'canto de cima à esquerda'], ['tc', 'meio de cima'], ['tr', 'canto de cima à direita'], ['ml', 'meio da esquerda'], ['mc', 'centro da tela'], ['mr', 'meio da direita'], ['bl', 'canto de baixo à esquerda'], ['bc', 'meio de baixo'], ['br', 'canto de baixo à direita'], ['', 'solto (sem âncora)']]
+    .map(([p, n]) => ({ id: 'if.anc.' + (p || 'nenhuma'), grupo: 'Interface', nome: `Âncora: ${n}`, quando: comSel, fazer: () => enviar(telaDe(atual.tela), { tipo: 'ancorar', p }) })),
+]);

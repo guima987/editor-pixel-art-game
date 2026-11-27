@@ -8,7 +8,7 @@ const pastasDados = () => projeto.dados;
 function arquivosDados() {
   const busca = $('buscaDados').value.trim().toLowerCase();
   return projeto.arquivos
-    .filter((a) => /\.json$/i.test(a.caminho) && a.caminho !== 'editor.json' && a.caminho !== projeto.interface && a.caminho !== projeto.cfg.biblioteca && a.caminho !== (projeto.cfg.notas || 'editor/notas-artes.json') && !projeto.mapas.some((p) => a.caminho.startsWith(p)) && !/(^|\/)(package(-lock)?|tsconfig|jsconfig|manifest)\.json$/i.test(a.caminho))
+    .filter((a) => /\.json$/i.test(a.caminho) && a.caminho !== 'editor.json' && a.caminho !== projeto.interface && a.caminho !== projeto.cfg.biblioteca && a.caminho !== (projeto.cfg.notas || 'editor/notas-artes.json') && a.caminho !== (projeto.cfg.paletas || 'editor/paletas.json') && !a.caminho.startsWith('editor/camadas/') && !projeto.mapas.some((p) => a.caminho.startsWith(p)) && !/(^|\/)(package(-lock)?|tsconfig|jsconfig|manifest)\.json$/i.test(a.caminho))
     .filter((a) => pastasDados().some((p) => a.caminho.startsWith(p)))
     .filter((a) => !busca || a.caminho.toLowerCase().includes(busca));
 }
