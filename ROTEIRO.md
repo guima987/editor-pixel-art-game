@@ -20,7 +20,8 @@ Feito primeiro para computador (mouse e teclado). Ordem: um pouco de cada aba em
 
 **Interface**
 - [x] Alças de tamanho (largura e altura pelos cantos)
-- [x] Alinhar e distribuir vários, com guias magnéticas e distâncias
+- [x] Alinhar e distribuir vários, com guias magnéticas
+- [ ] Medidas de distância entre elementos ao arrastar (ficou para depois)
 - [x] Vários celulares (pequeno, grande, tablet, computador)
 
 **Geral**
