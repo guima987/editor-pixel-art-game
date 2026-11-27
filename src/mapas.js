@@ -13,7 +13,7 @@
 //   "marcadores": [{ "tipo": "inimigo", "x", "y" }],
 //   "zonas": [{ "nome", "tipo": "zona"|"porta", "x", "y", "w", "h", "destino": "mapas/outro.json", "props" }],
 //   "props": { "chave": "valor" } }
-import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto } from './util.js';
+import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto, perguntar, confirmar } from './util.js';
 import { icone } from './icones.js';
 import { registrar } from './comandos.js';
 import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO } from './interface.js';
@@ -78,7 +78,7 @@ function preparar(m) {
   return m;
 }
 async function abrir(c) {
-  if (sujo() && !confirm('O mapa aberto tem mudanças não salvas. Abrir outro mesmo assim?')) { $('mpLista').value = caminho; return; }
+  if (sujo() && !await confirmar('O mapa aberto tem mudanças não salvas. Abrir outro mesmo assim?')) { $('mpLista').value = caminho; return; }
   let m;
   try { m = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(c))); } catch (e) { toast(`Não deu para abrir ${c}: ${e.message}`); return; }
   if (!m.largura || !m.altura) { toast(`${c} não parece um mapa (falta largura e altura).`); return; }
@@ -88,11 +88,11 @@ async function abrir(c) {
   for (const p of bib.pecas.slice(0, 1)) imagem(p.folha);
   centralizar(); montarTudo();
 }
-function novo() {
-  if (sujo() && !confirm('O mapa aberto tem mudanças não salvas. Criar outro mesmo assim?')) return;
-  const nome = prompt('Nome do arquivo do mapa novo:', 'novo-mapa');
+async function novo() {
+  if (sujo() && !await confirmar('O mapa aberto tem mudanças não salvas. Criar outro mesmo assim?')) return;
+  const nome = await perguntar('Nome do arquivo do mapa novo:', 'novo-mapa');
   if (!nome) return;
-  const t = prompt('Tamanho em células (largura x altura):', '30x20');
+  const t = await perguntar('Tamanho em células (largura x altura):', '30x20');
   const mm = t && t.match(/(\d+)\s*[x×*]\s*(\d+)/i);
   if (!mm) return;
   const w = clamp(+mm[1], 1, 1000), h = clamp(+mm[2], 1, 1000);
@@ -685,11 +685,11 @@ function montarCamadas() {
     const d = linha(`${escHtml(k.nome)} <small>${k.tipo === 'ladrilhos' ? (k.frente ? 'ladrilhos · na frente' : 'ladrilhos') : 'objetos'} · ${k.itens.length}</small>`, i === ui.camada, ui.ocultas.has('c' + i),
       () => { ui.camada = i; }, () => { const id = 'c' + i; if (ui.ocultas.has(id)) ui.ocultas.delete(id); else ui.ocultas.add(id); },
       `<button class="mini" data-a="sobe" title="Subir">▲</button><button class="mini" data-a="desce" title="Descer">▼</button><button class="mini" data-a="nome" title="Renomear">✎</button><button class="mini" data-a="tira" title="Apagar camada">✕</button>`);
-    d.querySelectorAll('.mini').forEach((b) => b.onclick = (e) => {
+    d.querySelectorAll('.mini').forEach((b) => b.onclick = async (e) => {
       e.stopPropagation();
       const a = b.dataset.a;
-      if (a === 'nome') { const n = prompt('Nome da camada:', k.nome); if (n) { guardar(); k.nome = n; } }
-      else if (a === 'tira') { if (confirm(`Apagar a camada “${k.nome}” com ${k.itens.length} itens?`)) { guardar(); mapa.camadas.splice(i, 1); ui.camada = clamp(ui.camada, 0, mapa.camadas.length - 1); ui.sel = null; montarSel(); } }
+      if (a === 'nome') { const n = await perguntar('Nome da camada:', k.nome); if (n) { guardar(); k.nome = n; } }
+      else if (a === 'tira') { if (await confirmar(`Apagar a camada “${k.nome}” com ${k.itens.length} itens?`)) { guardar(); mapa.camadas.splice(i, 1); ui.camada = clamp(ui.camada, 0, mapa.camadas.length - 1); ui.sel = null; montarSel(); } }
       else { const j = a === 'sobe' ? i + 1 : i - 1; if (j >= 0 && j < mapa.camadas.length) { guardar(); [mapa.camadas[i], mapa.camadas[j]] = [mapa.camadas[j], mapa.camadas[i]]; if (ui.camada === i) ui.camada = j; ui.sel = null; montarSel(); } }
       montarCamadas();
     });
@@ -702,16 +702,16 @@ function montarCamadas() {
     const d = linha(`<span class="amostra" style="background:${escHtml(gr.cor)}"></span>Terreno: ${escHtml(gr.nome)}`, ui.ferr === 'grade' && ui.grade === i, ui.ocultas.has('g' + i),
       () => { ui.grade = i; if (ui.ferr !== 'grade') trocarFerramenta('grade'); }, () => { const id = 'g' + i; if (ui.ocultas.has(id)) ui.ocultas.delete(id); else ui.ocultas.add(id); },
       '<button class="mini" data-a="tira" title="Apagar terreno">✕</button>');
-    d.querySelector('[data-a=tira]').onclick = (e) => { e.stopPropagation(); if (confirm(`Apagar o terreno “${gr.nome}”?`)) { guardar(); mapa.grades.splice(i, 1); ui.grade = 0; montarCamadas(); montarOpcoes(); } };
+    d.querySelector('[data-a=tira]').onclick = async (e) => { e.stopPropagation(); if (await confirmar(`Apagar o terreno “${gr.nome}”?`)) { guardar(); mapa.grades.splice(i, 1); ui.grade = 0; montarCamadas(); montarOpcoes(); } };
   });
   if (Object.keys(bib.terrenos || {}).length) linha('Terreno com o desenho do jogo', false, !ui.vis.jogo, null, () => { ui.vis.jogo = !ui.vis.jogo; });
   linha('Linhas da grade', false, !ui.vis.grade, null, () => { ui.vis.grade = !ui.vis.grade; });
 }
-$('mpNovaCamadaL').onclick = () => { if (!mapa) return; const n = prompt('Nome da camada de ladrilhos:', 'Ladrilhos'); if (!n) return; guardar(); mapa.camadas.push({ nome: n, tipo: 'ladrilhos', itens: [] }); ui.camada = mapa.camadas.length - 1; montarCamadas(); };
-$('mpNovaCamadaO').onclick = () => { if (!mapa) return; const n = prompt('Nome da camada de objetos:', 'Objetos'); if (!n) return; guardar(); mapa.camadas.push({ nome: n, tipo: 'objetos', itens: [] }); ui.camada = mapa.camadas.length - 1; montarCamadas(); };
-$('mpNovoTerreno').onclick = () => {
+$('mpNovaCamadaL').onclick = async () => { if (!mapa) return; const n = await perguntar('Nome da camada de ladrilhos:', 'Ladrilhos'); if (!n) return; guardar(); mapa.camadas.push({ nome: n, tipo: 'ladrilhos', itens: [] }); ui.camada = mapa.camadas.length - 1; montarCamadas(); };
+$('mpNovaCamadaO').onclick = async () => { if (!mapa) return; const n = await perguntar('Nome da camada de objetos:', 'Objetos'); if (!n) return; guardar(); mapa.camadas.push({ nome: n, tipo: 'objetos', itens: [] }); ui.camada = mapa.camadas.length - 1; montarCamadas(); };
+$('mpNovoTerreno').onclick = async () => {
   if (!mapa) return;
-  const n = prompt('Nome do terreno (o jogo usa esse nome, ex.: agua):', 'agua'); if (!n) return;
+  const n = await perguntar('Nome do terreno (o jogo usa esse nome, ex.: agua):', 'agua'); if (!n) return;
   guardar(); mapa.grades.push({ nome: n, cor: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), v: new Uint8Array(mapa.largura * mapa.altura) });
   ui.grade = mapa.grades.length - 1; trocarFerramenta('grade');
 };
@@ -736,7 +736,7 @@ function montarPropsMapa() {
     d.querySelector('button').onclick = () => { guardar(); delete mapa.props[k]; montarPropsMapa(); };
     livres.append(d);
   }
-  $('mpNovaProp').onclick = () => { const k = prompt('Nome da propriedade:'); if (!k) return; guardar(); mapa.props[k] = ''; montarPropsMapa(); };
+  $('mpNovaProp').onclick = async () => { const k = await perguntar('Nome da propriedade:'); if (!k) return; guardar(); mapa.props[k] = ''; montarPropsMapa(); };
 }
 function redimensionar(w, h) {
   if (w === mapa.largura && h === mapa.altura) return;
@@ -1051,7 +1051,7 @@ function montarPropsObj(o) {
     d.querySelector('button').onclick = () => { guardar(); delete o.props[k]; if (!Object.keys(o.props).length) delete o.props; montarPropsObj(o); };
     box.append(d);
   }
-  $('mpSelPropNova').onclick = () => { const k = prompt('Nome da propriedade (ex.: madeira, nivel, leva_para):'); if (!k) return; guardar(); o.props = o.props || {}; o.props[k] = ''; montarPropsObj(o); };
+  $('mpSelPropNova').onclick = async () => { const k = await perguntar('Nome da propriedade (ex.: madeira, nivel, leva_para):'); if (!k) return; guardar(); o.props = o.props || {}; o.props[k] = ''; montarPropsObj(o); };
 }
 
 // ------------------------------------------------------------ pré-fabricados (editor/prefabs.json): grupos salvos para reusar
@@ -1073,7 +1073,7 @@ function montarPrefabs() {
     l.innerHTML = `<span class="rot"></span><small>${p.clip.objetos.length} obj.${p.clip.ladrilhos.length ? ` · ${p.clip.ladrilhos.length} lad.` : ''}</small><button class="mini" title="Apagar">✕</button>`;
     l.querySelector('.rot').textContent = p.nome;
     l.onclick = () => { if (!mapa) return; ui.clip = p.clip; ui.colando = true; toast(`“${p.nome}”: clique no mapa para pôr. Esc termina.`); };
-    l.querySelector('button').onclick = async (e) => { e.stopPropagation(); if (!confirm(`Apagar o pré-fabricado “${p.nome}”?`)) return; prefabs.splice(i, 1); montarPrefabs(); await gravarPrefabs(); };
+    l.querySelector('button').onclick = async (e) => { e.stopPropagation(); if (!await confirmar(`Apagar o pré-fabricado “${p.nome}”?`)) return; prefabs.splice(i, 1); montarPrefabs(); await gravarPrefabs(); };
     box.append(l);
   });
 }
@@ -1081,7 +1081,7 @@ $('mpPrefabNovo').onclick = async () => {
   if (!mapa) return;
   const antes = ui.clip; copiarPedaco(true);
   if (!ui.clip || ui.clip === antes) return;
-  const nome = prompt('Nome do pré-fabricado (ex.: acampamento):'); if (!nome) { ui.clip = antes; return; }
+  const nome = await perguntar('Nome do pré-fabricado (ex.: acampamento):'); if (!nome) { ui.clip = antes; return; }
   prefabs.push({ nome, clip: ui.clip }); montarPrefabs(); await gravarPrefabs(); toast(`Pré-fabricado “${nome}” salvo.`);
 };
 
@@ -1106,7 +1106,7 @@ $('mpMiniChave').onclick = () => { mini.hidden = !mini.hidden; $('mpMiniChave').
 
 // ------------------------------------------------------------ mapa da vila: importar a vila do começo do jogo
 async function importarVila() {
-  if (sujo() && !confirm('O mapa aberto tem mudanças não salvas. Continuar?')) return;
+  if (sujo() && !await confirmar('O mapa aberto tem mudanças não salvas. Continuar?')) return;
   const j = await jogoParaMoldura(); if (j.erro) { toast(j.erro); return; }
   toast('Abrindo o jogo para pegar a vila do começo…');
   const fr = document.createElement('iframe'); fr.setAttribute('sandbox', SANDBOX_JOGO); fr.style.cssText = 'position:fixed;left:-2000px;top:0;width:844px;height:390px;';

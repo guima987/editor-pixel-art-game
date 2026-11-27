@@ -1,5 +1,5 @@
 // Aba Arquivos: renomear, mover, duplicar e apagar arquivos do projeto, sabendo antes onde cada um é usado.
-import { $, toast, escHtml, imagemDoProjeto, alterados } from './util.js';
+import { $, toast, escHtml, imagemDoProjeto, alterados, perguntar, confirmar } from './util.js';
 import { registrar } from './comandos.js';
 
 let projeto = null, atual = '';
@@ -50,7 +50,7 @@ async function ondeUsado(c, mostrarLista) {
 }
 async function renomear(duplicar) {
   if (!projeto.fonte.podeGravar) { toast('Só leitura: coloque um token na aba Projeto.'); return; }
-  const novo = prompt(duplicar ? 'Caminho da cópia:' : 'Novo caminho (renomear ou mover de pasta):', duplicar ? atual.replace(/(\.\w+)$/, '_copia$1') : atual);
+  const novo = await perguntar(duplicar ? 'Caminho da cópia:' : 'Novo caminho (renomear ou mover de pasta):', duplicar ? atual.replace(/(\.\w+)$/, '_copia$1') : atual);
   if (!novo || novo === atual) return;
   if (projeto.arquivos.some((a) => a.caminho === novo)) { toast('Já existe um arquivo com esse caminho.'); return; }
   try {
@@ -58,7 +58,7 @@ async function renomear(duplicar) {
     let refs = [];
     if (!duplicar) {
       $('arUsoEstado').textContent = 'Vendo onde é usado…'; refs = await ondeUsado(atual, false);
-      if (refs.length && !confirm(`“${atual}” aparece em ${refs.length} arquivo(s):\n${refs.map((r) => '• ' + r.caminho).join('\n')}\n\nTrocar o caminho nesses arquivos também?`)) refs = [];
+      if (refs.length && !await confirmar(`“${atual}” aparece em ${refs.length} arquivo(s):\n${refs.map((r) => '• ' + r.caminho).join('\n')}\n\nTrocar o caminho nesses arquivos também?`)) refs = [];
     }
     const itens = [{ caminho: novo, dados: bytes }];
     for (const r of refs) { const t = textos.get(r.caminho); itens.push({ caminho: r.caminho, dados: t.split(atual).join(novo) }); textos.set(r.caminho, t.split(atual).join(novo)); }
@@ -74,7 +74,7 @@ async function apagar() {
   if (!projeto.fonte.podeGravar) { toast('Só leitura: coloque um token na aba Projeto.'); return; }
   $('arUsoEstado').textContent = 'Vendo onde é usado…';
   const refs = await ondeUsado(atual, true);
-  if (!confirm(`Apagar “${atual}”?${refs.length ? `\n\nAtenção: ele é usado em ${refs.length} arquivo(s). O jogo pode quebrar.` : ''}\n\n(Dá para trazer de volta pelas versões do GitHub.)`)) return;
+  if (!await confirmar(`Apagar “${atual}”?${refs.length ? `\n\nAtenção: ele é usado em ${refs.length} arquivo(s). O jogo pode quebrar.` : ''}\n\n(Dá para trazer de volta pelas versões do GitHub.)`)) return;
   try {
     await projeto.fonte.apagar(atual, `Editor: apagar ${atual}`);
     projeto.arquivos = projeto.arquivos.filter((a) => a.caminho !== atual);

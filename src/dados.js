@@ -1,6 +1,6 @@
 // Aba Dados: abre os arquivos .json do jogo (nomes, textos, preços, vida, opções…) como um formulário.
 // Só muda valores; não cria nem apaga campos, para não quebrar o jogo.
-import { $, toast, escHtml } from './util.js';
+import { $, toast, escHtml, confirmar } from './util.js';
 
 let projeto = null, aberto = null; // { caminho, obj, original }
 
@@ -30,7 +30,7 @@ export const dadosNaoSalvos = () => !!mudou();
 function atualizarBotao() { $('dadosSalvar').disabled = !mudou(); $('dadosNome').textContent = aberto ? aberto.caminho + (mudou() ? ' •' : '') : ''; }
 
 async function abrir(caminho) {
-  if (mudou() && !confirm('Há mudanças não salvas neste arquivo. Abrir outro mesmo assim?')) return;
+  if (mudou() && !await confirmar('Há mudanças não salvas neste arquivo. Abrir outro mesmo assim?')) return;
   let obj;
   try { obj = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(caminho))); } catch (e) { toast(`Não deu para abrir ${caminho}: ${e.message}`); return; }
   aberto = { caminho, obj, original: JSON.stringify(obj) };

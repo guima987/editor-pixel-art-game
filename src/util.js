@@ -27,3 +27,28 @@ export function imagemDeBytes(bytes, tipo = 'image/png') {
 }
 export const dataUrlDeBytes = (bytes, tipo = 'image/png') => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(new Blob([bytes], { type: tipo })); });
 export const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// Janelas de pergunta dentro da página (prompt/confirm do navegador não funcionam em todo lugar, ex.: dentro de iframes).
+// perguntar(texto, padrao) -> texto digitado ou null; confirmar(texto, {sim, perigo}) -> true/false.
+function janela(texto, { campo = false, padrao = '', sim = 'OK', perigo = false } = {}) {
+  return new Promise((ok) => {
+    const fundo = document.createElement('div'); fundo.className = 'modal'; fundo.style.zIndex = 60;
+    fundo.innerHTML = `<div class="caixa" style="width:min(520px,100%)" role="${campo ? 'dialog' : 'alertdialog'}" aria-modal="true">
+      <div class="grupo" style="padding:14px 14px 10px"><p style="margin:0 0 8px;white-space:pre-wrap">${escHtml(texto)}</p>${campo ? '<input style="width:100%" spellcheck="false">' : ''}</div>
+      <div class="pe"><span style="flex:1"></span><button data-r="nao">Cancelar</button><button data-r="sim" class="${perigo ? 'perigo' : 'primario'}">${escHtml(sim)}</button></div></div>`;
+    const inp = fundo.querySelector('input'), antes = document.activeElement;
+    const fim = (r) => { fundo.remove(); document.removeEventListener('keydown', tecla, true); antes?.focus?.(); ok(campo ? (r ? inp.value : null) : r); };
+    const tecla = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fim(false); }
+      else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); fim(true); }
+      else e.stopPropagation();
+    };
+    fundo.querySelector('[data-r=nao]').onclick = () => fim(false);
+    fundo.querySelector('[data-r=sim]').onclick = () => fim(true);
+    fundo.onpointerdown = (e) => { if (e.target === fundo) fim(false); };
+    document.addEventListener('keydown', tecla, true);
+    document.body.append(fundo);
+    if (inp) { inp.value = padrao ?? ''; inp.focus(); inp.select(); } else fundo.querySelector('[data-r=sim]').focus();
+  });
+}
+export const perguntar = (texto, padrao = '') => janela(texto, { campo: true, padrao });
+export const confirmar = (texto, op = {}) => janela(texto, op);

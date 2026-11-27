@@ -1,5 +1,5 @@
 // Começo do editor: abas, abrir projeto (GitHub ou pasta), configuração (editor.json) e avisos de não salvo.
-import { $, toast, estado, escHtml } from './util.js';
+import { $, toast, estado, escHtml, confirmar } from './util.js';
 import { fonteGitHub, fontePasta, abrirProjeto } from './fontes.js';
 import { iniciarPixel, definirProjetoPixel, artesNaoSalvas, pendentesPixel, rascunhoPixel, restaurarPixel } from './pixel.js';
 import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface, pendenteInterface, rascunhoInterface, restaurarInterface } from './interface.js';
@@ -208,7 +208,7 @@ async function oferecerRascunho() {
   if (!r) return;
   const partes = [r.pixel?.length && `${r.pixel.length} arte(s)`, r.mapa && 'o mapa', r.interface && 'a interface', r.dados && 'dados'].filter(Boolean).join(', ');
   const quando = new Date(r.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  if (!confirm(`Tem um rascunho não salvo de ${quando} (${partes}).\n\nRecuperar? (Cancelar apaga o rascunho.)`)) { limparRascunho(); return; }
+  if (!await confirmar(`Tem um rascunho não salvo de ${quando} (${partes}).\n\nRecuperar? (Cancelar apaga o rascunho.)`)) { limparRascunho(); return; }
   await restaurarPixel(r.pixel); restaurarMapa(r.mapa); restaurarInterface(r.interface); restaurarDados(r.dados);
   toast('Rascunho recuperado. Confira e salve (Ctrl+Alt+S salva tudo).');
 }

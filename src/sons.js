@@ -1,6 +1,6 @@
 // Aba Sons: ouvir, trocar e baixar os sons do jogo; gerar efeitos sonoros novos no ElevenLabs (com a chave da sua
 // conta, guardada só neste navegador). Músicas não: só efeitos.
-import { $, toast, escHtml } from './util.js';
+import { $, toast, escHtml, confirmar } from './util.js';
 import { registrar } from './comandos.js';
 
 let projeto = null, atual = '', gerado = null; // gerado: Blob do último efeito gerado
@@ -31,7 +31,7 @@ $('soBaixar').onclick = async () => { const b = await projeto.fonte.ler(atual); 
 $('soTrocar').onclick = () => $('soArquivo').click();
 $('soArquivo').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f || !atual) return;
-  if (!confirm(`Trocar “${atual}” por “${f.name}”?`)) return;
+  if (!await confirmar(`Trocar “${atual}” por “${f.name}”?`)) return;
   try { await projeto.fonte.gravar(atual, new Uint8Array(await f.arrayBuffer()), `Editor: som trocado ${atual}`); toast(`Som trocado: ${atual}`); } catch (er) { toast('Não deu: ' + er.message); }
 };
 
@@ -57,7 +57,7 @@ $('soGerar').onclick = async () => {
 $('soSalvarGerado').onclick = async () => {
   if (!gerado) return;
   let c = $('soSalvarComo').value.trim().replace(/^\/+/, ''); if (!c) return; if (!/\.mp3$/i.test(c)) c += '.mp3';
-  if (projeto.arquivos.some((a) => a.caminho === c) && !confirm(`Já existe ${c}. Trocar pelo gerado?`)) return;
+  if (projeto.arquivos.some((a) => a.caminho === c) && !await confirmar(`Já existe ${c}. Trocar pelo gerado?`)) return;
   try {
     await projeto.fonte.gravar(c, new Uint8Array(await gerado.arrayBuffer()), `Editor: efeito sonoro gerado ${c}`);
     if (!projeto.arquivos.some((a) => a.caminho === c)) projeto.arquivos.push({ caminho: c, tamanho: gerado.size });

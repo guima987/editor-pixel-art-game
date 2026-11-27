@@ -1,7 +1,7 @@
 // Aba Interface: o jogo roda em duas telas de celular (em pé e deitado). No modo editar, a ponte.js dentro do
 // jogo congela tudo; à esquerda aparece a árvore de nós da tela (mãe e filhos), à direita as propriedades do
 // escolhido (posição, tamanho, escrita, cores e painel de cada estado do botão). Ctrl+Z desfaz, zoom aproxima.
-import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados } from './util.js';
+import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados, perguntar, confirmar } from './util.js';
 import { registrar as registrarComandos, registrarDinamicos } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
 import { escolherArquivo } from './escolherImagem.js';
@@ -392,7 +392,7 @@ $('ifNovoBotao').onclick = () => criarElemento('botao');
 $('ifNovoPainel').onclick = () => criarElemento('painel');
 $('ifNovaImagem').onclick = async () => {
   const imgs = projeto.arquivos.filter((a) => /\.png$/i.test(a.caminho)).map((a) => a.caminho);
-  const c = prompt(`Caminho da imagem no projeto (ex.: ${imgs[0] || 'assets/ui/icone.png'}):`, imgs.find((x) => /ui\//.test(x)) || imgs[0] || '');
+  const c = await perguntar(`Caminho da imagem no projeto (ex.: ${imgs[0] || 'assets/ui/icone.png'}):`, imgs.find((x) => /ui\//.test(x)) || imgs[0] || '');
   if (!c) return;
   if (!projeto.arquivos.some((a) => a.caminho === c)) { toast('Não achei essa imagem no projeto.'); return; }
   try { const bytes = await projeto.fonte.ler(c), im = await imagemDeBytes(bytes); criarElemento('imagem', { src: await dataUrlDeBytes(bytes), w: im.width * 2, h: im.height * 2, origem: c }); } catch (e) { toast('Não deu para usar essa imagem: ' + e.message); }
@@ -537,7 +537,7 @@ function trocarTudo(novo) {
   atualizarConta(); montarArvore();
 }
 $('ifDescartar').onclick = () => trocarTudo(copia(salvos));
-$('ifTudo').onclick = () => { if (confirm('Voltar toda a interface ao original do jogo? (Dá para desfazer com Ctrl+Z.)')) trocarTudo(vazio()); };
+$('ifTudo').onclick = async () => { if (await confirmar('Voltar toda a interface ao original do jogo? (Dá para desfazer com Ctrl+Z.)')) trocarTudo(vazio()); };
 $('ifCarregar').onclick = () => carregarJogo();
 $('ifRecarregar').onclick = () => { htmlCache = null; carregarJogo(); };
 $('ifEndereco').onkeydown = (e) => { if (e.key === 'Enter') carregarJogo(); };
@@ -592,9 +592,9 @@ function montarEstilos() {
 }
 function visualDeAtual() { const v = atual.valores || {}, e = {}; for (const k of VISUAIS) if (v[k] !== undefined) e[k] = JSON.parse(JSON.stringify(v[k])); return e; }
 $('ifEstilo').onchange = (e) => { if (atual) mexer({ estilo: e.target.value || null }); };
-$('ifEstiloNovo').onclick = () => {
+$('ifEstiloNovo').onclick = async () => {
   if (!atual) return;
-  const nome = prompt('Nome do estilo (ex.: Botão verde, Título):'); if (!nome) return;
+  const nome = await perguntar('Nome do estilo (ex.: Botão verde, Título):'); if (!nome) return;
   registrar('estilo|' + nome); ultimo.forcar = true;
   dados.estilos = dados.estilos || {}; dados.estilos[nome] = visualDeAtual();
   enviarTodas({ tipo: 'dados', dados });
@@ -612,8 +612,8 @@ $('ifEstiloAtualizar').onclick = () => {
   const limpar = {}; for (const k of VISUAIS) limpar[k] = null; setTimeout(() => mexer(limpar), 60);
   atualizarConta(); toast(`Estilo “${nome}” atualizado em todos os elementos que usam.`);
 };
-$('ifEstiloApagar').onclick = () => {
-  const nome = $('ifEstilo').value; if (!nome || !confirm(`Apagar o estilo “${nome}”? Os elementos voltam à aparência do jogo.`)) return;
+$('ifEstiloApagar').onclick = async () => {
+  const nome = $('ifEstilo').value; if (!nome || !await confirmar(`Apagar o estilo “${nome}”? Os elementos voltam à aparência do jogo.`)) return;
   registrar('estilo|' + nome); ultimo.forcar = true;
   delete dados.estilos[nome];
   for (const t of ['retrato', 'paisagem']) for (const a of Object.values(dados[t] || {})) if (a.estilo === nome) delete a.estilo;

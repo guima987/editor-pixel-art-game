@@ -3,7 +3,7 @@
 //    ver como ela fica ao lado das outras (ex.: a parede horizontal encostada na vertical). Tudo ao vivo: cada
 //    pixel pintado aparece na hora. Roda: zoom; roda apertada (ou direito): arrastar a vista; esquerdo: mover peças.
 //  - No jogo: o jogo de verdade numa moldura, na tela escolhida, com a arte ao vivo no lugar da original.
-import { $, clamp, toast, escHtml, imagemDoProjeto } from './util.js';
+import { $, clamp, toast, escHtml, imagemDoProjeto, confirmar } from './util.js';
 import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO } from './interface.js';
 
 let projeto = null, fonteDocs = { docs: () => [], ativo: () => null };
@@ -105,7 +105,7 @@ $('pvPorOutra').onclick = () => {
   $('pvOutra').value = '';
 };
 $('pvTirar').onclick = () => { if (sel >= 0) { cena.itens.splice(sel, 1); sel = -1; guardarCena(); } };
-$('pvLimpar').onclick = () => { if (confirm('Tirar todas as artes da cena?')) { cena.itens = []; sel = -1; guardarCena(); } };
+$('pvLimpar').onclick = async () => { if (await confirmar('Tirar todas as artes da cena?')) { cena.itens = []; sel = -1; guardarCena(); } };
 $('pvVer').onclick = () => verTudo();
 function verTudo() {
   const r = cv.getBoundingClientRect();

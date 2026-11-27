@@ -1,7 +1,7 @@
 // Editor de pixel art: abas com várias artes, lápis, pincel, borracha, linhas e formas, balde, trocar cor,
 // conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar tela e redimensionar, copiar e colar entre
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
-import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto } from './util.js';
+import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto, perguntar, confirmar } from './util.js';
 import { ligarPrevia, abrirPrevia } from './previa.js';
 import { registrar } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
@@ -627,7 +627,7 @@ function mostrarNota() {
   box.hidden = false;
   box.innerHTML = `<h3>Observação</h3><p class="dica">${n ? escHtml(n) : 'Nenhuma. Diga para que serve esta arte no jogo.'}</p><button id="pxNotaEditar">${n ? 'Editar observação' : 'Escrever observação'}</button>`;
   $('pxNotaEditar').onclick = async () => {
-    const t = prompt('Observação (para que serve esta arte no jogo):', n);
+    const t = await perguntar('Observação (para que serve esta arte no jogo):', n);
     if (t === null) return;
     if (!d.origem || !projeto?.fonte.podeGravar) { d.notaPendente = t.trim(); mostrarNota(); toast('A observação vai junto quando a arte for salva.'); return; }
     try { await gravarNota(d.origem, t.trim()); toast('Observação salva.'); } catch (e) { toast('Não deu para salvar a observação: ' + e.message); }
@@ -652,7 +652,7 @@ $('novaCriar').onclick = async () => {
   if (!nome) { toast('Dê um nome para a arte.'); $('novaNome').focus(); return; }
   let p = $('novaPasta').value.trim().replace(/^\/+/, ''); if (p && !p.endsWith('/')) p += '/';
   const caminho = p + nome + '.png';
-  if (projeto.arquivos.some((a) => a.caminho === caminho) && !confirm(`Já existe ${caminho}. Abrir a que existe em vez de criar?`)) return;
+  if (projeto.arquivos.some((a) => a.caminho === caminho) && !await confirmar(`Já existe ${caminho}. Abrir a que existe em vez de criar?`)) return;
   if (projeto.arquivos.some((a) => a.caminho === caminho)) { $('modalNova').hidden = true; abrirArte(caminho); return; }
   const w = clamp(+$('novaLarg').value || 32, 1, 2048), h = clamp(+$('novaAlt').value || 32, 1, 2048);
   const [c] = canvasDe(w, h);
@@ -685,7 +685,7 @@ async function salvarArte(comoNova = false, d = docAtivo()) {
   atualizarCv(d);
   let caminho = d.origem;
   if (comoNova || !caminho) {
-    caminho = prompt('Salvar como (caminho dentro do projeto):', caminho || d.sugestao || (projeto.artes[0] || '') + 'nova.png');
+    caminho = await perguntar('Salvar como (caminho dentro do projeto):', caminho || d.sugestao || (projeto.artes[0] || '') + 'nova.png');
     if (!caminho) return false;
     caminho = caminho.replace(/^\/+/, ''); if (!/\.png$/i.test(caminho)) caminho += '.png';
   }
@@ -837,7 +837,7 @@ function montarCamadasPx() {
     l.innerHTML = `<button class="olho ${c.visivel ? '' : 'fechado'}" title="Mostrar ou esconder">👁</button><span class="rot"></span><button class="trava ${c.travada ? 'ativo' : ''}" title="Travar (não pinta)">🔒</button>`;
     l.insertBefore(mc, l.querySelector('.rot')); l.querySelector('.rot').textContent = c.nome;
     l.onclick = () => { sincronizar(d); d.ativa = i; d.dados = c.dados; d.sel = null; montarCamadasPx(); atualizarPaleta(); };
-    l.ondblclick = () => { const n = prompt('Nome da camada:', c.nome); if (n) { c.nome = n; montarCamadasPx(); } };
+    l.ondblclick = async () => { const n = await perguntar('Nome da camada:', c.nome); if (n) { c.nome = n; montarCamadasPx(); } };
     l.querySelector('.olho').onclick = (e) => { e.stopPropagation(); c.visivel = !c.visivel; atualizarCv(d, true); montarCamadasPx(); };
     l.querySelector('.trava').onclick = (e) => { e.stopPropagation(); c.travada = !c.travada; montarCamadasPx(); };
     box.append(l);
@@ -921,7 +921,7 @@ function montarPaletaJogo() {
   $('pxAjustarPaleta').hidden = !n;
 }
 $('pxPaletaSel').onchange = (e) => { paletaAtual = e.target.value; montarPaletaJogo(); };
-$('pxPaletaNova').onclick = () => { const n = prompt('Nome da paleta nova:', 'Paleta do jogo'); if (!n) return; paletas[n] = paletas[n] || []; paletaAtual = n; montarPaletaJogo(); };
+$('pxPaletaNova').onclick = async () => { const n = await perguntar('Nome da paleta nova:', 'Paleta do jogo'); if (!n) return; paletas[n] = paletas[n] || []; paletaAtual = n; montarPaletaJogo(); };
 $('pxPaletaMais').onclick = () => { if (!paletaAtual) { $('pxPaletaNova').click(); if (!paletaAtual) return; } const h = hexDe(px.cor[0]); if (!paletas[paletaAtual].includes(h)) paletas[paletaAtual].push(h); montarPaletaJogo(); };
 $('pxPaletaDaArte').onclick = () => {
   const d = docAtivo(); if (!d) return; if (!paletaAtual) { $('pxPaletaNova').click(); if (!paletaAtual) return; }
@@ -1189,7 +1189,7 @@ $('cjOk').onclick = async () => {
   ajuste.d.dados = ajuste.original; atualizarCv(ajuste.d); ajuste.d.desfazer.pop(); ajuste = null;
   if (!projeto?.fonte.podeGravar) { toast('Só leitura: coloque um token na aba Projeto.'); return; }
   const lista = contarVarias(), sufixo = $('cjSufixo').value.trim();
-  if (!lista.length || !confirm(`Ajustar ${lista.length} arte(s) ${sufixo ? `e salvar como cópias com “${sufixo}”` : 'e gravar por cima'}?`)) return;
+  if (!lista.length || !await confirmar(`Ajustar ${lista.length} arte(s) ${sufixo ? `e salvar como cópias com “${sufixo}”` : 'e gravar por cima'}?`)) return;
   let n = 0;
   for (const c of lista) {
     try {
@@ -1319,7 +1319,7 @@ function girarAngulo(graus) {
   }
   transformar(d, () => { d.dados = rotsprite(d.dados, d.w, d.h, graus); });
 }
-$('pxGirarAngulo').onclick = () => { const g = prompt('Girar quantos graus? (ex.: 15, 30, 45, -22.5)', '45'); if (g !== null && +g) girarAngulo(+g); };
+$('pxGirarAngulo').onclick = async () => { const g = await perguntar('Girar quantos graus? (ex.: 15, 30, 45, -22.5)', '45'); if (g !== null && +g) girarAngulo(+g); };
 
 // --- importar imagem do computador (arrastar para a área de pintura, colar ou botão) e exportar
 async function importarArquivo(arq) {

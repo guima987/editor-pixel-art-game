@@ -189,3 +189,6 @@ exemplo/          jogo de exemplo
 ```
 
 Sem dependências e sem etapa de build: são arquivos estáticos.
+
+`python3 tools/empacotar.py` gera `dist/editor.html`, o editor inteiro num arquivo só (abre direto no navegador,
+sem servidor). As perguntas do editor são janelas próprias da página, então funcionam também dentro de iframes.

@@ -1,6 +1,6 @@
 // Paleta de comandos (Ctrl+K): busca qualquer comando do editor pelo nome e roda.
 // Cada aba registra os seus: { id, nome, grupo, tecla?, quando?() -> bool, fazer() }.
-import { $, escHtml } from './util.js';
+import { $, escHtml, confirmar } from './util.js';
 
 const comandos = new Map();
 let fontesDinamicas = []; // funções que devolvem comandos do momento (ex.: telas do jogo)
@@ -84,5 +84,5 @@ window.addEventListener('keydown', (e) => {
   meus[gravando] = combo; gravando = null; guardarMeus(); montarAtalhos();
 }, true);
 $('atalhosFechar').onclick = () => { gravando = null; $('modalAtalhos').hidden = true; };
-$('atalhosZerar').onclick = () => { if (confirm('Voltar todos os atalhos ao padrão?')) { meus = {}; guardarMeus(); montarAtalhos(); } };
+$('atalhosZerar').onclick = async () => { if (await confirmar('Voltar todos os atalhos ao padrão?')) { meus = {}; guardarMeus(); montarAtalhos(); } };
 registrar([{ id: 'geral.atalhos', grupo: 'Geral', nome: 'Atalhos do teclado (mudar)…', fazer: abrirAtalhos }]);
