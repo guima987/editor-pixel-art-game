@@ -109,6 +109,28 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .arvore-nos .no .rot { flex: 1; cursor: pointer; padding: 2px 2px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px; }
 .arvore-nos .no .olho.fechado { opacity: .35; }
 .arvore-nos li.fechado > ul { display: none; }
+/* Mapas */
+.vista-mapas { grid-template-columns: 250px 1fr 300px; }
+.mp-camadas { display: flex; flex-direction: column; gap: 2px; }
+.mp-camada { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 5px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
+.mp-camada:hover { background: var(--painel2); }
+.mp-camada.ativo { border-color: var(--acento); background: #2a2414; }
+.mp-camada .rot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-camada small { color: var(--fraco); }
+.mp-camada button, button.mini { background: none; border: 0; padding: 1px 3px; font-size: 11px; color: var(--fraco); }
+.mp-camada .olho.fechado { opacity: .35; }
+.amostra { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.mp-sel { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.mp-sel .campo { grid-template-columns: 50px 1fr; }
+.mp-pecas { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 3px; max-height: 240px; overflow-y: auto; }
+.mp-pecas .peca { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 1px; background: var(--bg); min-width: 0; }
+.mp-pecas .peca.ativo { border-color: var(--acento); }
+.mp-pecas .peca canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.mp-pecas .peca span { font-size: 9px; color: var(--fraco); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px solid var(--borda); border-radius: 6px; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+#vistaMapas .centro canvas.trabalho { top: 0; }
+#mpPropsMapa .campo { grid-template-columns: 58px 1fr; }
+#mpPropsMapa input[type=number] { width: 54px !important; }
 .estados { display: flex; flex-wrap: wrap; gap: 3px; }
 .estados button { padding: 3px 6px; font-size: 11px; }
 .if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
@@ -152,7 +174,7 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--painel2); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 14px; z-index: 30; max-width: calc(100% - 32px); }
 .toast[hidden] { display: none !important; }
 @media (max-width: 900px) {
-  .vista, .vista-if, .vista-dados { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; overflow-y: auto; }
+  .vista, .vista-if, .vista-dados, .vista-mapas { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; overflow-y: auto; }
   body { overflow: auto; }
   aside { padding-left: 16px; padding-right: 16px; }
 }
@@ -167,8 +189,8 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
       <button id="abaProjeto" class="ativo">Projeto</button>
       <button id="abaPixel">Pixel art</button>
       <button id="abaInterface">Interface</button>
+      <button id="abaMapas">Mapas</button>
       <button id="abaDados">Dados</button>
-      <button disabled title="Chega numa próxima versão">Mapas (em breve)</button>
     </nav>
     <span class="espaco"></span>
     <span id="estado">Nenhum projeto aberto</span>
@@ -330,6 +352,55 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
         </div>
       </div>
       <span class="dica">Arraste com o mouse. Setas: 1 px (Shift: 10 px). <b>+</b> e <b>−</b>: tamanho. Delete: original. Esc: soltar. Ctrl+Z / Ctrl+Y: desfazer e refazer. Ctrl + roda: zoom. Em pé e deitado são separados.</span>
+    </aside>
+  </section>
+
+  <!-- ====================================================== MAPAS -->
+  <section class="vista vista-mapas" id="vistaMapas" hidden>
+    <aside class="esq">
+      <div class="grupo">
+        <h3>Mapa</h3>
+        <select id="mpLista" aria-label="Mapa"></select>
+        <div class="linha"><button class="primario" id="mpSalvar" title="Ctrl+S">Salvar mapa</button><button id="mpNovo">Novo mapa</button></div>
+        <span class="dica" id="mpInfo"></span>
+      </div>
+      <div class="grupo">
+        <h3>Ferramentas</h3>
+        <div class="ferramentas" id="mpFerr"></div>
+        <span class="dica">Roda: zoom · Espaço, roda apertada ou H: mover a tela · 0: ver tudo · Ctrl+Z / Ctrl+Y: desfazer · Ctrl+D: duplicar · Delete: apagar.</span>
+      </div>
+      <div class="grupo" id="mpOpcoes"></div>
+      <div class="grupo">
+        <h3>Camadas</h3>
+        <div class="mp-camadas" id="mpCamadas"></div>
+        <div class="linha"><button id="mpNovaCamadaL">+ Ladrilhos</button><button id="mpNovaCamadaO">+ Objetos</button><button id="mpNovoTerreno">+ Terreno</button></div>
+      </div>
+      <div class="grupo" id="mpPropsMapa"></div>
+    </aside>
+    <div class="centro">
+      <canvas class="trabalho" id="mpCv" aria-label="Mapa"></canvas>
+      <div class="rodape-centro" id="mpRodape"></div>
+      <div class="vazio" id="mpVazio" style="position:absolute;inset:0">Escolha um mapa à esquerda ou crie um novo. Os mapas ficam em arquivos .json do projeto (pasta “mapas/”).</div>
+    </div>
+    <aside class="dir">
+      <div class="grupo">
+        <h3>Selecionado</h3>
+        <div class="mp-sel" id="mpSel"></div>
+      </div>
+      <div class="grupo">
+        <h3>Pincel: <span id="mpPincel" class="dica" style="text-transform:none;letter-spacing:0"></span></h3>
+        <h3>Peças do jogo</h3>
+        <input type="text" id="mpBuscaPeca" placeholder="Buscar peça…" aria-label="Buscar peça">
+        <div class="mp-pecas" id="mpPecas"></div>
+        <datalist id="mpTiposPeca"></datalist>
+      </div>
+      <div class="grupo">
+        <h3>Recortar de uma imagem</h3>
+        <input type="text" id="mpBuscaFolha" placeholder="Filtrar imagens…" aria-label="Filtrar imagens">
+        <div class="linha"><select id="mpFolha" style="flex:1;min-width:0" aria-label="Imagem"></select><select id="mpFolhaGrade" aria-label="Grade"><option value="0">grade do mapa</option><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="1">livre</option></select></div>
+        <canvas class="mp-folha" id="mpFolhaCv" aria-label="Imagem para recortar"></canvas>
+        <span class="dica">Arraste para escolher um pedaço (vira ladrilho ou objeto). Roda: zoom. Direito: arrastar.</span>
+      </div>
     </aside>
   </section>
 

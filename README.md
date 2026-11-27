@@ -16,7 +16,10 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
   - “Original do jogo” e “Como estava salvo” voltam um elemento atrás.
   Tudo vai para um arquivo `interface.json`, que a `ponte.js` aplica no jogo publicado.
 - **Dados**: abre os `.json` do jogo (nomes, textos, preços, vida…) como formulário e grava de volta.
-- **Mapas**: chega numa próxima versão.
+- **Mapas**: mapas de ladrilhos em `mapas/*.json`. Camadas de ladrilhos (no chão ou na frente) e de objetos,
+  terrenos pintados por célula (água, terra… o jogo desenha do jeito dele), colisões (retângulo e círculo, em
+  vermelho), marcadores (inimigos, pontos de início) e propriedades livres. Peças com nome vêm da biblioteca do
+  jogo; qualquer pedaço de qualquer PNG também vira ladrilho ou objeto. Desfazer, duplicar, zoom e encaixe na grade.
 
 ## Usar
 
@@ -55,8 +58,39 @@ No Chrome ou Edge do computador também dá para **abrir uma pasta** do disco e 
 | `paineis` | Pastas com imagens para usar como painel/moldura na interface. |
 | `interface` | Onde o editor grava os ajustes da interface. |
 | `dados` | Pastas com os `.json` que aparecem na aba Dados. |
+| `mapas` | Pastas dos mapas (padrão `mapas/`). |
+| `ladrilho`, `fundoMapa` | Tamanho da célula e cor de fundo dos mapas novos. |
+| `grades` | Terrenos que os mapas novos já trazem, com a cor de cada um: `{ "agua": "#3d7fd1" }`. |
+| `propsMapa` | Propriedades que os mapas novos já trazem. |
+| `biblioteca` | Arquivo com as peças e os marcadores do jogo (abaixo). |
 
 Dá para preencher tudo pela aba **Projeto** e apertar “Salvar editor.json”.
+
+### Mapas
+
+Formato de `mapas/<nome>.json`:
+
+```json
+{ "versao": 1, "nome": "Fase 1", "largura": 30, "altura": 20, "ladrilho": 16, "fundo": "#4f8a3b",
+  "folhas": ["assets/tiles.png"],
+  "grades": [{ "nome": "agua", "cor": "#3d7fd1", "dados": "0,120,1,8,0,472" }],
+  "camadas": [
+    { "nome": "Chão", "tipo": "ladrilhos", "itens": [[x, y, folha, sx, sy]] },
+    { "nome": "Objetos", "tipo": "objetos", "itens": [{ "f": 0, "sx": 0, "sy": 0, "w": 32, "h": 32, "ax": 16, "ay": 32, "x": 100, "y": 120, "tipo": "arvore" }] },
+    { "nome": "Por cima", "tipo": "ladrilhos", "frente": true, "itens": [] } ],
+  "colisoes": [{ "x": 0, "y": 0, "w": 32, "h": 16 }, { "t": "c", "x": 50, "y": 50, "r": 10 }],
+  "marcadores": [{ "tipo": "inimigo", "x": 200, "y": 90 }],
+  "props": { "id": "fase1" } }
+```
+
+`grades.dados` é RLE (valor, quantas células, valor, quantas…). `ax`/`ay` é o ponto de apoio do objeto (o pé).
+
+A biblioteca (opcional) dá nomes às peças e desenho aos marcadores:
+
+```json
+{ "pecas": [{ "nome": "arvore", "folha": "assets/tiles.png", "x": 0, "y": 0, "w": 32, "h": 32, "ax": 16, "ay": 32, "n": 1 }],
+  "marcadores": [{ "tipo": "slime", "nome": "Slime", "folha": "assets/slime.png", "x": 0, "y": 0, "w": 16, "h": 16, "ax": 8, "ay": 14 }] }
+```
 
 ### `ponte.js` (para a aba Interface)
 
@@ -93,6 +127,7 @@ src/app.js        abas, abrir projeto, editor.json
 src/fontes.js     GitHub (API REST) e pasta do computador
 src/pixel.js      editor de pixel art
 src/interface.js  aba Interface (telas, árvore de nós, propriedades, desfazer)
+src/mapas.js      aba Mapas
 src/dados.js      aba Dados (formulário dos .json)
 ponte/ponte.js    vai dentro do jogo
 exemplo/          jogo de exemplo

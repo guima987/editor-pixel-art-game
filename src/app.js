@@ -4,6 +4,7 @@ import { fonteGitHub, fontePasta, abrirProjeto } from './fontes.js';
 import { iniciarPixel, definirProjetoPixel, artesNaoSalvas } from './pixel.js';
 import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface } from './interface.js';
 import { definirProjetoDados, dadosNaoSalvos } from './dados.js';
+import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas } from './mapas.js';
 
 const guardar = {
   ler(k, padrao = null) { try { const v = localStorage.getItem('editorpx:' + k); return v === null ? padrao : JSON.parse(v); } catch { return padrao; } },
@@ -11,10 +12,11 @@ const guardar = {
 };
 
 // --- abas
-const ABAS = { Projeto: 'vistaProjeto', Pixel: 'vistaPixel', Interface: 'vistaInterface', Dados: 'vistaDados' };
+const ABAS = { Projeto: 'vistaProjeto', Pixel: 'vistaPixel', Interface: 'vistaInterface', Mapas: 'vistaMapas', Dados: 'vistaDados' };
 function abrirAba(nome) {
   for (const [n, v] of Object.entries(ABAS)) { $('aba' + n).classList.toggle('ativo', n === nome); $(v).hidden = n !== nome; }
   if (nome === 'Interface') requestAnimationFrame(mostrarInterface);
+  if (nome === 'Mapas') requestAnimationFrame(mostrarMapas);
   guardar.pôr('aba', nome);
 }
 for (const n of Object.keys(ABAS)) $('aba' + n).onclick = () => abrirAba(n);
@@ -33,7 +35,7 @@ async function usarFonte(fonte, lembrar) {
     guardar.pôr('recentes', [lembrar, ...r].slice(0, 6)); montarRecentes();
   }
   mostrarConfig();
-  definirProjetoPixel(projeto); definirProjetoDados(projeto);
+  definirProjetoPixel(projeto); definirProjetoDados(projeto); definirProjetoMapas(projeto);
   await definirProjetoInterface(projeto);
   toast(`Projeto aberto: ${projeto.arquivos.length} arquivos, ${projeto.imagens().length} artes.`);
   return true;
@@ -109,7 +111,7 @@ $('cfgSalvar').onclick = async () => {
 };
 $('cfgRecarregar').onclick = async () => { if (projeto) await usarFonte(projeto.fonte, null); };
 
-window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfaceNaoSalva() || dadosNaoSalvos()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfaceNaoSalva() || dadosNaoSalvos() || mapaNaoSalvo()) { e.preventDefault(); e.returnValue = ''; } });
 
 // --- início: ?repo=dono/nome&ramo=… abre direto (só leitura se não houver token lembrado)
 iniciarPixel();

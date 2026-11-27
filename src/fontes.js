@@ -101,7 +101,12 @@ export async function fontePasta(dir) {
 //     "artes": ["assets/"],      (pastas com as artes; vazio = o projeto todo)
 //     "interface": "editor/interface.json",
 //     "paineis": ["assets/ui/"], (pastas com painéis para a interface; vazio = as artes)
-//     "dados": ["data/"] }       (pastas com os .json de nomes, textos e números; vazio = o projeto todo)
+//     "dados": ["data/"],        (pastas com os .json de nomes, textos e números; vazio = o projeto todo)
+//     "mapas": ["mapas/"],       (pastas dos mapas; padrão: mapas/)
+//     "ladrilho": 16, "fundoMapa": "#4f8a3b", (tamanho da célula e cor de fundo dos mapas novos)
+//     "grades": { "agua": "#3d7fd1" },          (terrenos que os mapas novos já trazem)
+//     "propsMapa": { "tipo": "batalha" },       (propriedades que os mapas novos já trazem)
+//     "biblioteca": "editor/biblioteca.json" }  (peças com nome e marcadores do jogo, para a aba Mapas)
 export async function abrirProjeto(fonte) {
   const arquivos = await fonte.listar();
   let cfg = {};
@@ -120,6 +125,7 @@ export async function abrirProjeto(fonte) {
     jogo: cfg.jogo || '',
     interface: cfg.interface || 'editor/interface.json',
     dados: lista(cfg.dados, ['']),
+    mapas: lista(cfg.mapas, ['mapas/']),
   };
   projeto.paineis ||= projeto.artes;
   projeto.imagens = () => projeto.arquivos.filter((a) => /\.png$/i.test(a.caminho) && projeto.artes.some((p) => a.caminho.startsWith(p)));
