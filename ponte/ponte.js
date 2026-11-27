@@ -21,6 +21,8 @@
  *     "estilos":  { "<nome>": { cor, fundo, painel, fonte, familia, peso, espaco, contorno, sombraTxt, estados } },
  *                 (um ajuste com "estilo": "<nome>" usa o estilo; o que o próprio elemento tiver vale por cima)
  *     "anim" num ajuste: { "abrir": "aparecer|crescer|subir|descer|deslizar|pulo", "toque": "apertar|pulo|tremer|brilho" }
+ *     "som" num ajuste: { "clique": "<caminho>", "passar": "<caminho>" } (o som fica em "sons": { "<caminho>": "data:audio/…" })
+ *     "icone" num ajuste: { "src": "<caminho>", "lado": "antes|depois", "tam": 16 } (a imagem fica em "imagens": { "<caminho>": "data:image/png…" })
  *     "novos":    [{ "id": "a1b2", "tipo": "texto|imagem|painel|botao", "pai": "<seletor>", "texto": "…", "src": "data:…", "w": 120, "h": 40 }] }
  *   (os novos são elementos criados no editor: aparecem com o id "ed-<id>" e se ajustam como qualquer outro)
  */
@@ -148,6 +150,11 @@
         const est = a0.estilo && dados.estilos && dados.estilos[a0.estilo];
         const a = est ? Object.assign({}, est, a0, { estados: Object.assign({}, est.estados, a0.estados) }) : a0;
         rs += `${k}{${regra(a, dados.paineis)}${editando ? "" : animCss(a.anim)}}`; // no modo editar, nada some animando
+        const ic = a.icone, src = ic && dados.imagens && dados.imagens[ic.src];
+        if (src && /^data:image\/png;base64,[\w+/=]+$/.test(src)) {
+          const t = Math.max(4, Math.min(128, Math.round(+ic.tam || 16))), depois = ic.lado === 'depois';
+          rs += `${k}::${depois ? 'after' : 'before'}{content:''!important;display:inline-block!important;width:${t}px!important;height:${t}px!important;background:url("${src}") center/contain no-repeat!important;image-rendering:pixelated;vertical-align:middle!important;${depois ? 'margin-left' : 'margin-right'}:4px!important;}`;
+        }
         if (a.anim && ANIMS[a.anim.toque]) rs += `${k}:active{animation:ed-${a.anim.toque} .2s ease-out!important}`;
         for (const [e, pseudo] of Object.entries(ESTADOS)) {
           const v = a.estados && a.estados[e] && visual(a.estados[e], dados.paineis);
@@ -228,6 +235,30 @@
     // Sempre por último, para valer sobre o CSS do jogo.
     if (st.parentNode && st !== st.parentNode.lastElementChild) st.parentNode.appendChild(st);
   }
+
+  // --- sons por elemento (clique e passar o mouse), fora do modo editar
+  const audios = new Map();
+  function tocarSom(c) {
+    const url = dados && dados.sons && dados.sons[c]; if (!url || !/^data:audio\//.test(url)) return;
+    let a = audios.get(c); if (!a) { a = new Audio(url); audios.set(c, a); }
+    try { a.currentTime = 0; a.volume = 0.8; a.play().catch(() => {}); } catch { /* sem som */ }
+  }
+  function somDe(el, qual) {
+    if (!dados || !el || el.nodeType !== 1) return null;
+    const t = tela || (matchMedia('(orientation: portrait)').matches ? 'retrato' : 'paisagem');
+    for (const [k, a] of Object.entries(dados[t] || {})) {
+      const est = a && a.estilo && dados.estilos && dados.estilos[a.estilo];
+      const som = (a && a.som) || (est && est.som);
+      if (!som || !som[qual] || !SEL_OK.test(k)) continue;
+      try { const alvoEl = el.closest(k); if (alvoEl) return { el: alvoEl, c: som[qual] }; } catch { /* seletor inválido */ }
+    }
+    return null;
+  }
+  document.addEventListener('pointerdown', (e) => { if (editando) return; const s = somDe(e.target, 'clique'); if (s) tocarSom(s.c); }, true);
+  document.addEventListener('pointerover', (e) => {
+    if (editando) return; const s = somDe(e.target, 'passar');
+    if (s && !(e.relatedTarget && s.el.contains(e.relatedTarget))) tocarSom(s.c);
+  }, true);
 
   // --- interface.json do jogo publicado
   const script = document.currentScript;
@@ -312,7 +343,7 @@
     if (a.larg) a.larg = Math.max(1, Math.round(+a.larg)); if (a.alt) a.alt = Math.max(1, Math.round(+a.alt));
     limpar(a);
     a.esc = Math.max(0.3, Math.min(3, Math.round((a.esc || 1) * 100) / 100));
-    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt && !a.anc && !a.familia && !a.peso && !a.espaco && !a.contorno && !a.sombraTxt && !a.estilo && !a.anim;
+    const vazio = !a.dx && !a.dy && a.esc === 1 && !a.cor && !a.fundo && !a.painel && typeof a.texto !== 'string' && !a.fonte && !a.oculto && !a.estados && !a.larg && !a.alt && !a.anc && !a.familia && !a.peso && !a.espaco && !a.contorno && !a.sombraTxt && !a.estilo && !a.anim && !a.som && !a.icone;
     if (vazio) delete dados[tela][seletor]; else dados[tela][seletor] = a;
     aplicar();
     enviar({ tipo: 'ajuste', seletor, valores: vazio ? null : a, arrasto: !!arrasto, lote: lote || 0 });
@@ -500,6 +531,17 @@
     else if (m.tipo === 'revelar') revelar(m.seletor);
     else if (m.tipo === 'arquivo') trocarArquivo(m.caminho, m.url);
     else if (m.tipo === 'testarMapa') testarMapa(m.mapa, m.caminho);
+    else if (m.tipo === 'listarTextos') {
+      const itens = [];
+      for (const el of document.body.querySelectorAll('*')) {
+        if (el.children.length || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(el.tagName) || el.closest('#ponteAlcas, #ponteGuias')) continue;
+        const rr = el.getBoundingClientRect(); if (rr.width < 1 || rr.height < 1 || getComputedStyle(el).visibility === 'hidden') continue; // só o que aparece nesta tela
+        const txt = ((ORIG in el ? el[ORIG] : el.textContent) || '').trim();
+        if (!txt || txt.length > 300 || /^[\d\s.,:%/+×x−-]+$/.test(txt)) continue; // números mudam no jogo
+        itens.push({ seletor: seletorDe(el), texto: txt, nome: nomeDe(el) });
+      }
+      enviar({ tipo: 'textos', itens, pedido: m.pedido });
+    }
     else if (m.tipo === 'exportarVila') (async () => {
       for (let t = 0; t < 80 && typeof window.EDITOR_EXPORTAR_VILA !== 'function'; t++) await new Promise((ok) => setTimeout(ok, 250));
       if (typeof window.EDITOR_EXPORTAR_VILA !== 'function') { enviar({ tipo: 'erroMapa', msg: 'este jogo não exporta a vila (falta window.EDITOR_EXPORTAR_VILA).' }); return; }

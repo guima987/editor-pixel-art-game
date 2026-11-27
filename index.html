@@ -203,6 +203,33 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 .atalhos li .nome { flex: 1; }
 .atalhos li button { font-size: 11px; padding: 2px 8px; min-width: 70px; }
 .atalhos li button.mini { min-width: 0; }
+#vistaPixel .centro.soltando { outline: 3px dashed var(--acento); outline-offset: -6px; }
+.ei-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; padding: 8px; max-height: 60vh; overflow-y: auto; }
+.ei-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; background: var(--bg); min-width: 0; font-size: 10px; }
+.ei-item canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.ei-item span, .ei-item small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ei-item small { color: var(--fraco); }
+.ei-item .ic { font-size: 20px; }
+.b9-corpo { display: flex; gap: 14px; padding: 12px; flex-wrap: wrap; align-items: flex-start; }
+#b9Cv { image-rendering: pixelated; cursor: grab; border-radius: 6px; max-width: 100%; }
+.b9-previa { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; padding: 8px; background: repeating-conic-gradient(#2a2f3a 0 25%, #20242d 0 50%) 0 0 / 12px 12px; border-radius: 6px; }
+.vista-lista { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr; }
+.lista-barra { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--borda); background: var(--painel); flex-wrap: wrap; }
+.lista-corpo { overflow: auto; padding: 10px 14px; min-height: 0; }
+.tabela-textos { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tabela-textos th { text-align: left; color: var(--fraco); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--borda); position: sticky; top: 0; background: var(--bg); }
+.tabela-textos td { padding: 5px 6px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.tabela-textos td.telas { color: var(--fraco); width: 26%; }
+.tabela-textos td input { width: 100%; }
+.so-lista { display: flex; flex-direction: column; gap: 2px; max-height: 70vh; overflow-y: auto; }
+.so-item { display: grid; grid-template-columns: auto 1fr; gap: 0 6px; align-items: center; padding: 4px; border-radius: 5px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
+.so-item:hover { background: var(--painel2); }
+.so-item.ativo { border-color: var(--acento); }
+.so-item small { grid-column: 2; color: var(--fraco); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-previa { margin: 10px 0; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.ar-previa pre { max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; font: 11px var(--mono); white-space: pre-wrap; width: 100%; }
+.ar-uso { font-size: 12px; }
+#salvarTudo { font-size: 12px; padding: 3px 10px; }
 .estados { display: flex; flex-wrap: wrap; gap: 3px; }
 .estados button { padding: 3px 6px; font-size: 11px; }
 .if-telas { display: flex; gap: 24px; align-items: flex-start; justify-content: safe center; padding: 16px; overflow: auto; min-height: 0; background: #0e0f13; }
@@ -247,7 +274,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--painel2); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 14px; z-index: 30; max-width: calc(100% - 32px); }
 .toast[hidden] { display: none !important; }
 @media (max-width: 900px) {
-  .vista, .vista-if, .vista-dados, .vista-mapas { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; overflow-y: auto; }
+  .vista, .vista-if, .vista-dados, .vista-mapas, .vista-lista { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; overflow-y: auto; }
   body { overflow: auto; }
   aside { padding-left: 16px; padding-right: 16px; }
 }
@@ -263,9 +290,13 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <button id="abaPixel">Pixel art</button>
       <button id="abaInterface">Interface</button>
       <button id="abaMapas">Mapas</button>
+      <button id="abaTextos">Textos</button>
+      <button id="abaSons">Sons</button>
       <button id="abaDados">Dados</button>
+      <button id="abaArquivos">Arquivos</button>
     </nav>
     <span class="espaco"></span>
+    <button id="salvarTudo" class="primario" title="Grava todas as mudanças abertas num commit só (Ctrl+Alt+S)">Salvar tudo</button>
     <button id="abrirPaleta" title="Paleta de comandos (Ctrl+K)">⌘ Comandos <kbd>Ctrl+K</kbd></button><button id="abrirAtalhos" title="Mudar os atalhos do teclado">⌨</button>
     <span class="pub" id="pubEstado" hidden role="status"></span>
     <span id="estado">Nenhum projeto aberto</span>
@@ -341,6 +372,8 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><label>Tela</label><input type="number" id="pxLarg" min="1" max="2048" style="width:58px" aria-label="Largura"> × <input type="number" id="pxAlt" min="1" max="2048" style="width:58px" aria-label="Altura"></div>
         <div class="linha"><select id="pxAncora" aria-label="Âncora"><option value="0,0">Âncora: topo-esq.</option><option value="0.5,0.5">Âncora: centro</option><option value="0.5,1">Âncora: base</option><option value="0,1">Âncora: base-esq.</option></select><button id="pxTela">Mudar tela</button></div>
         <div class="linha"><button id="pxEscalar">Redimensionar arte…</button><button id="pxAjustarCores" title="Matiz, saturação e brilho (Ctrl+U)">Ajustar cores…</button></div>
+        <div class="linha"><button id="pxGirarAngulo" title="Gira a arte (ou a seleção) em qualquer ângulo sem borrar os pixels">Girar ângulo…</button><button id="pxImportar" title="Abre uma imagem do computador (ou arraste para a área de pintura)">Importar…</button><input type="file" id="pxArquivo" accept="image/*" multiple hidden></div>
+        <div class="linha"><select id="pxExportarTipo" aria-label="Formato"><option value="png">PNG</option><option value="gif">GIF animado</option></select><select id="pxExportarZ" aria-label="Escala"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select><button id="pxExportar" title="Baixa no computador">Exportar</button></div>
         <div class="linha"><button id="pxCarimbo" title="A seleção vira um pincel/carimbo (Ctrl+B)">Seleção vira pincel</button></div>
         <div class="linha"><button id="pxContorno" title="Contorno de 1 pixel em volta da arte, na cor 1">Contorno</button><label class="dica" title="Contorno também nas diagonais"><input type="checkbox" id="pxContorno8"> diagonais</label><button id="pxSombra" title="Sombra 1 pixel para baixo e para a direita, na cor 2">Sombra ↘</button></div>
       </div>
@@ -453,6 +486,17 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
           <label class="linha dica"><input type="checkbox" id="ifOculto"> Esconder</label>
         </div>
         <div class="grupo">
+          <h3>Ícone</h3>
+          <div class="linha"><span class="dica">Ícone: <b id="ifIconeAtual">nenhum</b></span><button id="ifIconeEsc">Escolher…</button><button id="ifIconeTirar" title="Tirar o ícone">✕</button></div>
+          <div class="linha"><select id="ifIconeLado" aria-label="Lado do ícone"><option value="antes">antes do texto</option><option value="depois">depois do texto</option></select><label>Tam. <input type="number" class="num" id="ifIconeTam" min="8" max="128"></label></div>
+        </div>
+        <div class="grupo">
+          <h3>Som</h3>
+          <div class="linha"><span class="dica">Ao apertar: <b id="ifSomClique">nenhum</b></span><button id="ifSomCliqueEsc">Escolher…</button></div>
+          <div class="linha"><span class="dica">Ao passar o mouse: <b id="ifSomPassar">nenhum</b></span><button id="ifSomPassarEsc">Escolher…</button></div>
+          <div class="linha"><button id="ifSomOuvir">▶ Ouvir</button><button id="ifSomTirar">Sem som</button></div>
+        </div>
+        <div class="grupo">
           <h3>Estilo</h3>
           <div class="linha"><select id="ifEstilo" aria-label="Estilo" style="flex:1;min-width:0"></select></div>
           <div class="linha"><button id="ifEstiloNovo" title="Cria um estilo com a aparência deste elemento">+ Estilo deste</button><button id="ifEstiloAtualizar" title="O estilo escolhido passa a ter a aparência deste elemento">Atualizar estilo</button><button id="ifEstiloApagar" class="perigo" title="Apagar o estilo">✕</button></div>
@@ -500,7 +544,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
           <div class="linha"><label>Cor da escrita <input type="color" id="ifCor"></label><button id="ifCorPadrao">padrão</button></div>
           <div class="linha"><label>Cor de fundo <input type="color" id="ifFundo"></label><button id="ifFundoPadrao">padrão</button></div>
           <div class="linha"><span>Painel: <b id="ifPainelAtual">padrão</b></span><button id="ifTrocarPainel">Trocar</button></div>
-          <div class="linha" id="ifCorteLinha" hidden><label>Borda <input type="number" class="num" id="ifCorte" min="0" max="64"></label><span class="dica">pixels do canto que não esticam</span></div>
+          <div class="linha" id="ifCorteLinha" hidden><label>Borda <input type="number" class="num" id="ifCorte" min="0" max="64"></label><button id="ifEditarBordas" title="Arrastar as linhas de corte e ver como estica">Editar bordas…</button></div>
           <div class="if-galeria" id="ifGaleria" hidden></div>
         </div>
       </div>
@@ -517,6 +561,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><button class="primario" id="mpSalvar" title="Ctrl+S">Salvar mapa</button><button id="mpNovo">Novo mapa</button></div>
         <div class="linha"><button id="mpTestar" title="Abre o jogo com este mapa, sem salvar (Ctrl+Enter)">▶ Testar no jogo</button><button id="mpVersoes" title="Voltar a uma versão salva antes">Versões…</button></div>
         <div class="linha"><button id="mpVila" title="Traz a vila do começo do jogo para editar (mapas/vila.json)">Importar a vila do jogo</button></div>
+        <div class="linha"><button id="mpGerar" title="Monta árvores, pedras, flores, lago e trilha sozinho">Gerar mapa…</button><button id="mpColAuto" title="Árvores, pedras e prédios ganham colisão sozinhos">Colisões automáticas</button></div>
         <span class="dica" id="mpInfo"></span>
       </div>
       <div class="grupo">
@@ -563,6 +608,37 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <span class="dica">Arraste para escolher um pedaço (vira ladrilho ou objeto). Roda: zoom. Direito: arrastar.</span>
       </div>
     </aside>
+  </section>
+
+  <!-- ====================================================== TEXTOS -->
+  <section class="vista vista-lista" id="vistaTextos" hidden>
+    <div class="lista-barra"><button class="primario" id="txLer">Ler os textos do jogo</button><input type="text" id="txBusca" placeholder="Buscar texto ou tela…" style="flex:1;max-width:320px"><button id="txSalvar" disabled>Salvar textos</button><span class="dica" id="txEstado"></span></div>
+    <div class="lista-corpo"><table class="tabela-textos"><thead><tr><th>Tela e elemento</th><th>Como está no jogo</th><th>Novo texto</th></tr></thead><tbody id="txLista"></tbody></table></div>
+  </section>
+
+  <!-- ====================================================== SONS -->
+  <section class="vista vista-dados" id="vistaSons" hidden>
+    <aside class="esq"><div class="grupo"><h3>Sons do jogo</h3><input type="text" id="soBusca" placeholder="Buscar som…"><div class="so-lista" id="soLista"></div><span class="dica">▶ ouve. Clique no nome para escolher.</span></div></aside>
+    <div class="dados-centro">
+      <div class="cartoes" style="margin:0">
+        <div class="cartao"><h2>Escolhido</h2><p><code id="soAtual"></code></p>
+          <div class="linha"><button id="soOuvir">▶ Ouvir</button><button id="soTrocar" title="Troca pelo arquivo do seu computador">Trocar por arquivo…</button><button id="soBaixar">Baixar</button><input type="file" id="soArquivo" accept="audio/*" hidden></div></div>
+        <div class="cartao"><h2>Gerar efeito no ElevenLabs</h2><p>Só efeitos sonoros (cliques, golpes, passos, ambiente). Gasta créditos da sua conta.</p>
+          <div class="campo"><label for="soChave">Chave da API</label><input type="password" id="soChave" placeholder="fica só neste navegador" autocomplete="off"></div>
+          <div class="campo"><label for="soTexto">Descrição</label><textarea id="soTexto" rows="3" placeholder="ex.: short wooden button click, medieval UI"></textarea></div>
+          <div class="campo"><label for="soDuracao">Duração (s)</label><input type="number" id="soDuracao" min="0.5" max="22" step="0.5" value="1"></div>
+          <div class="linha"><button class="primario" id="soGerar">Gerar</button><span class="dica" id="soEstadoGerar"></span></div>
+          <audio id="soPrevia" controls hidden></audio>
+          <div class="campo"><label for="soSalvarComo">Salvar como</label><input type="text" id="soSalvarComo" placeholder="assets/sons/novo_efeito.mp3"></div>
+          <div class="linha"><button id="soSalvarGerado" disabled>Salvar no projeto</button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================== ARQUIVOS -->
+  <section class="vista vista-dados" id="vistaArquivos" hidden>
+    <aside class="esq"><div class="grupo"><h3>Arquivos do projeto</h3><input type="text" id="arBusca" placeholder="Buscar arquivo…"><div class="lista-arquivos" id="arLista"></div></div></aside>
+    <div class="dados-centro" id="arDetalhe"></div>
   </section>
 
   <!-- ====================================================== DADOS -->
@@ -639,6 +715,26 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 <div class="modal" id="modalAtalhos" hidden><div class="caixa" style="width:min(640px,100%)" role="dialog" aria-labelledby="atalhosTitulo"><div class="cab"><b id="atalhosTitulo">Atalhos do teclado</b><input type="text" id="atalhosBusca" placeholder="Buscar comando…" style="flex:1"><button id="atalhosFechar">Fechar</button></div>
   <ul class="atalhos" id="atalhosLista"></ul>
   <div class="pe"><span class="dica" style="flex:1">“definir” e aperte a combinação (Esc cancela). O seu atalho vale por cima do padrão. Fica guardado neste navegador.</span><button id="atalhosZerar">Tudo ao padrão</button></div></div></div>
+<div class="modal" id="modalGerar" hidden><div class="caixa" style="width:min(400px,100%)" role="dialog" aria-labelledby="gmTitulo"><div class="cab"><b id="gmTitulo">Gerar mapa</b></div>
+  <div class="grupo" style="padding:12px">
+    <div class="campo"><label for="gmArvores">Árvores</label><input type="range" id="gmArvores" min="0" max="100" value="45"></div>
+    <div class="campo"><label for="gmPedras">Pedras</label><input type="range" id="gmPedras" min="0" max="100" value="25"></div>
+    <div class="campo"><label for="gmFlores">Flores</label><input type="range" id="gmFlores" min="0" max="100" value="40"></div>
+    <label class="linha"><input type="checkbox" id="gmLago" checked> Lago</label>
+    <label class="linha"><input type="checkbox" id="gmTrilha" checked> Trilha de um lado ao outro</label>
+    <label class="linha"><input type="checkbox" id="gmColisoes" checked> Colisões automáticas</label>
+    <div class="campo"><label for="gmSemente">Sorteio</label><input type="number" id="gmSemente" title="O mesmo número gera o mesmo mapa"></div>
+    <span class="dica">Troca os objetos e os terrenos do mapa aberto (Ctrl+Z desfaz). Marcadores e zonas ficam.</span>
+  </div>
+  <div class="pe"><span style="flex:1"></span><button id="gmCancelar">Cancelar</button><button class="primario" id="gmOk">Gerar</button></div></div></div>
+<div class="modal" id="modalImagem" hidden><div class="caixa" style="width:min(640px,100%)" role="dialog" aria-labelledby="eiTitulo"><div class="cab"><b id="eiTitulo"></b><input type="text" id="eiBusca" placeholder="Buscar…" style="flex:1"><button id="eiFechar">Fechar</button></div>
+  <div class="ei-lista" id="eiLista"></div>
+  <div class="pe"><span class="dica" id="eiDica"></span></div></div></div>
+<div class="modal" id="modalBordas" hidden><div class="caixa" style="width:min(720px,100%)" role="dialog" aria-labelledby="b9Titulo"><div class="cab"><b id="b9Titulo">Bordas do painel</b><code id="b9Nome"></code></div>
+  <div class="b9-corpo"><canvas id="b9Cv" title="Arraste as linhas rosa"></canvas>
+    <div class="grupo"><div class="linha"><label>Cima <input type="number" class="num" id="b9T" min="0"></label><label>Direita <input type="number" class="num" id="b9R" min="0"></label></div><div class="linha"><label>Baixo <input type="number" class="num" id="b9B" min="0"></label><label>Esquerda <input type="number" class="num" id="b9L" min="0"></label></div>
+      <span class="dica">Os cantos (fora das linhas) nunca esticam; as beiradas e o meio esticam. Veja em três tamanhos:</span><div class="b9-previa" id="b9Previa"></div></div></div>
+  <div class="pe"><span style="flex:1"></span><button id="b9Cancelar">Cancelar</button><button class="primario" id="b9Ok">Usar estas bordas</button></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="src/app.js"></script>
 </body>

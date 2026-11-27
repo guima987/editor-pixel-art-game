@@ -11,14 +11,14 @@ let projeto = null;
 const px = {
   docs: [], ativo: null, esq: 'lapis', dir: 'borracha', cor: [[63, 40, 50, 255], [255, 255, 255, 0]], corEditada: 0,
   tamanho: 1, preenchido: false, selModo: 1, fundo: '#2b3040', grade: 0.35, clip: null, arr: null, pan: null, mouse: { x: -1, y: -1 },
-  perfeito: true, sim: { h: false, v: false }, ladrilho: false, gradeTam: 16, ultimo: null,
+  perfeito: true, sim: { h: false, v: false }, ladrilho: false, gradeTam: 16, ultimo: null, padrao: 'xadrez',
 };
 const cvX = $('cvPixel'), ctxX = cvX.getContext('2d');
 const FERR_PIXEL = [
   ['lapis', 'Lápis', 'P'], ['pincel', 'Pincel', 'B'], ['borracha', 'Borracha', 'E'], ['linha', 'Linha', 'L'],
   ['retangulo', 'Retângulo', 'R'], ['elipse', 'Círculo', 'O'], ['triangulo', 'Triângulo', 'Y'], ['balde', 'Balde', 'G'],
   ['trocar', 'Trocar cor', 'K'], ['conta', 'Conta-gotas', 'I'], ['selRet', 'Seleção ▭', 'M'], ['selCirc', 'Seleção ◯', 'J'], ['selPixel', 'Seleção pixel', 'U'],
-  ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['sombreado', 'Sombrear', 'S'], ['carimbo', 'Pincel da seleção', 'T'], ['mao', 'Mover tela', 'H'],
+  ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['sombreado', 'Sombrear', 'S'], ['carimbo', 'Pincel da seleção', 'T'], ['varinha', 'Varinha', 'W'], ['laco', 'Laço', 'Q'], ['pontilhado', 'Pontilhado', 'N'], ['degrade', 'Degradê', 'F'], ['mao', 'Mover tela', 'H'],
 ];
 const docAtivo = () => px.docs.find((d) => d.id === px.ativo) || null;
 
@@ -304,6 +304,10 @@ function montarOpcoesPixel() {
     d.querySelectorAll('button').forEach((b) => { b.onclick = () => { px.selModo = +b.dataset.m; montarOpcoesPixel(); }; });
     linha('<span class="dica">Clique ou arraste sobre os pixels. Com qualquer ferramenta, Ctrl+clique também põe pixels (Ctrl+Alt+clique tira). Depois: Ctrl+C e Ctrl+V em outra arte, Ctrl+X, Delete, Mover.</span>');
   }
+  if (usa('varinha')) linha('<span class="dica">Clique: área ligada da mesma cor. Shift: todos os pixels dessa cor. Ctrl soma, Alt tira.</span>');
+  if (usa('laco')) linha('<span class="dica">Arraste em volta do que quer escolher. Ctrl soma, Alt tira.</span>');
+  if (usa('pontilhado')) { const d = linha(`<label>Padrão <select>${[['xadrez', 'Xadrez 50%'], ['ralo', 'Ralo 25%'], ['cheio', 'Cheio 75%'], ['linhas', 'Linhas']].map(([v, n]) => `<option value="${v}" ${px.padrao === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`); d.querySelector('select').onchange = (e) => { px.padrao = e.target.value; }; linha('<span class="dica">Pinta só nos pixels do padrão (o tamanho do pincel vale aqui).</span>'); }
+  if (usa('degrade')) linha('<span class="dica">Arraste da cor 1 até a cor 2: enche a seleção (ou a área da mesma cor) com degradê pontilhado.</span>');
   if (usa('sombreado')) linha('<span class="dica">Esquerdo clareia, direito escurece: troca pela cor vizinha do mesmo tom na paleta do jogo (ou nas cores da arte).</span>');
   if (usa('carimbo')) linha(`<span class="dica">${px.carimbo ? `Pincel ${px.carimbo.w}×${px.carimbo.h}.` : 'Sem pincel ainda.'} Faça uma seleção e aperte “Seleção vira pincel” (Ctrl+B).</span>`);
   if (usa('trocar')) linha('<span class="dica">Pinta todos os pixels da arte que têm a cor clicada.</span>');
@@ -349,6 +353,8 @@ function quadroPixel() {
     if (d.quad) { g.beginPath(); d.quad.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); g.setLineDash([]); g.fillStyle = '#4aa3ff'; for (const [x, y] of alcas(d)) g.fillRect(x - 3 * p1, y - 3 * p1, 6 * p1, 6 * p1); }
     else { g.strokeRect(img.x, img.y, img.w, img.h); g.setLineDash([]); }
   }
+  if (px.arr?.f === 'laco' && px.arr.pts.length > 1) { g.strokeStyle = '#ffffff'; g.lineWidth = p1; g.setLineDash([2 * p1, 2 * p1]); g.beginPath(); px.arr.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]); }
+  if (px.arr?.f === 'degrade') { const a = px.arr; g.strokeStyle = '#f2b33d'; g.lineWidth = p1; g.beginPath(); g.moveTo(a.x0 + 0.5, a.y0 + 0.5); g.lineTo(a.x1 + 0.5, a.y1 + 0.5); g.stroke(); g.fillStyle = '#f2b33d'; g.fillRect(a.x0, a.y0, 1, 1); g.fillRect(a.x1, a.y1, 1, 1); }
   // Prévia da forma sendo desenhada
   if (px.arr?.previa) { const c = px.cor[px.arr.botao]; g.fillStyle = c[3] ? `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0.35, c[3] / 255)})` : 'rgba(255,255,255,0.4)'; for (const [x0, y0] of px.arr.previa) for (const [x, y] of (px.arr.f.startsWith('sel') ? [[x0, y0]] : pontosSim(d, x0, y0))) g.fillRect(x, y, 1, 1); }
   // Grade
@@ -407,7 +413,7 @@ cvX.addEventListener('pointerdown', (e) => {
   }
   if (e.button === 1 || (e.button === 0 && espacoApertado)) { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; e.preventDefault(); return; }
   // Alt segurado: conta-gotas na hora, sem trocar de ferramenta.
-  if (e.altKey && !temCtrl(e) && !['selRet', 'selCirc', 'selPixel', 'mover', 'distorcer', 'mao'].includes(f)) {
+  if (e.altKey && !temCtrl(e) && !['selRet', 'selCirc', 'selPixel', 'varinha', 'laco', 'mover', 'distorcer', 'mao'].includes(f)) {
     const [wx, wy] = dobra(d, p.x, p.y); definirCor(botao, pegar(d, clamp(wx, 0, d.w - 1), clamp(wy, 0, d.h - 1))); return;
   }
   if (f === 'mao') { px.pan = { x: e.clientX, y: e.clientY, cx: d.cam.x, cy: d.cam.y }; return; }
@@ -427,6 +433,9 @@ cvX.addEventListener('pointerdown', (e) => {
   }
   if (d.flut) { guardarPx(d); fixarFlut(d); }
   if (f === 'selRet' || f === 'selCirc') { px.arr = { f, botao, x0: p.x, y0: p.y, ctrl: temCtrl(e) }; return; }
+  if (f === 'varinha') { varinha(d, p.x, p.y, e.shiftKey, temCtrl(e) ? 1 : e.altKey ? -1 : 0); return; }
+  if (f === 'laco') { px.arr = { f, botao, pts: [[p.fx, p.fy]], modo: temCtrl(e) ? 1 : e.altKey ? -1 : 0 }; return; }
+  if (f === 'degrade') { px.arr = { f, botao, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
   if (f === 'selPixel' || temCtrl(e)) {
     // Ferramenta de seleção pixel (modo ＋/−; o botão direito faz o contrário) ou Ctrl+clique com qualquer ferramenta.
     const v = f === 'selPixel' && !temCtrl(e) ? (botao ? 1 - px.selModo : px.selModo) : e.altKey ? 0 : 1;
@@ -444,6 +453,7 @@ cvX.addEventListener('pointerdown', (e) => {
     px.arr = { f, botao, ux: p.x, uy: p.y, c };
   } else if (f === 'balde') { for (const [x, y] of pontosSim(d, p.x, p.y)) { const [wx, wy] = dobra(d, x, y); balde(d, wx, wy, cor); } }
   else if (f === 'trocar') trocarCor(d, p.x, p.y, cor);
+  else if (f === 'pontilhado') { const c = botao ? px.cor[1] : px.cor[0]; px.arr = { f, botao, ux: p.x, uy: p.y, c }; pontilhar(d, p.x, p.y, c); }
   else if (f === 'sombreado') { px.arr = { f, botao, ux: p.x, uy: p.y, feitos: new Set() }; sombrearPonto(d, px.arr, p.x, p.y); }
   else if (f === 'carimbo') { if (!px.carimbo) { toast('Escolha um pedaço com uma seleção e aperte “Seleção vira pincel” (Ctrl+B).'); pilhaVolta(d); return; } carimbar(d, p.x, p.y); px.arr = { f, botao, ux: p.x, uy: p.y }; }
   else if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(f)) px.arr = { f, botao, x0: p.x, y0: p.y, previa: [[p.x, p.y]] };
@@ -464,6 +474,9 @@ cvX.addEventListener('pointermove', (e) => {
   else if (a.f === 'retangulo') a.previa = retPts(a.x0, a.y0, p.x, p.y, px.preenchido);
   else if (a.f === 'elipse') a.previa = elipsePts(a.x0, a.y0, p.x, p.y, px.preenchido);
   else if (a.f === 'triangulo') a.previa = trianguloPts(a.x0, a.y0, p.x, p.y, px.preenchido);
+  else if (a.f === 'laco') { const u = a.pts[a.pts.length - 1]; if (Math.hypot(u[0] - p.fx, u[1] - p.fy) > 0.5) a.pts.push([p.fx, p.fy]); }
+  else if (a.f === 'degrade') { a.x1 = p.x; a.y1 = p.y; }
+  else if (a.f === 'pontilhado') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) pontilhar(d, x, y, a.c); a.ux = p.x; a.uy = p.y; atualizarCv(d); }
   else if (a.f === 'selRet') a.previa = retPts(a.x0, a.y0, p.x, p.y, false);
   else if (a.f === 'selCirc') a.previa = elipsePts(a.x0, a.y0, p.x, p.y, false);
   else if (a.f === 'selPixel') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) marcarPixelSel(d, x, y, a.v); a.ux = p.x; a.uy = p.y; }
@@ -484,6 +497,8 @@ cvX.addEventListener('pointerup', (e) => {
   if (['lapis', 'pincel', 'borracha'].includes(a.f)) px.ultimo = { doc: d.id, x: a.ux, y: a.uy };
   if (a.f === 'selPixel') { if (!a.v) ajustarCaixaSel(d); return; }
   if (['linha', 'retangulo', 'elipse', 'triangulo'].includes(a.f)) { for (const [x, y] of a.previa) pintarSim(d, x, y, cor); atualizarCv(d); atualizarPaleta(); }
+  else if (a.f === 'laco') { if (a.pts.length > 2) selecionarPoligono(d, a.pts, a.modo); else if (!a.modo) d.sel = null; }
+  else if (a.f === 'degrade') { guardarPx(d); degrade(d, a.x0, a.y0, a.x1, a.y1); atualizarCv(d); atualizarPaleta(); }
   else if (a.f === 'selRet' || a.f === 'selCirc') {
     if (a.x0 === p.x && a.y0 === p.y) { d.sel = null; return; }
     const pts = a.f === 'selRet' ? retPts(a.x0, a.y0, p.x, p.y, true) : elipsePts(a.x0, a.y0, p.x, p.y, true);
@@ -670,7 +685,7 @@ async function salvarArte(comoNova = false, d = docAtivo()) {
   atualizarCv(d);
   let caminho = d.origem;
   if (comoNova || !caminho) {
-    caminho = prompt('Salvar como (caminho dentro do projeto):', caminho || (projeto.artes[0] || '') + 'nova.png');
+    caminho = prompt('Salvar como (caminho dentro do projeto):', caminho || d.sugestao || (projeto.artes[0] || '') + 'nova.png');
     if (!caminho) return false;
     caminho = caminho.replace(/^\/+/, ''); if (!/\.png$/i.test(caminho)) caminho += '.png';
   }
@@ -1219,3 +1234,204 @@ $('pxVersoes').onclick = () => {
   }, true);
 };
 registrar([{ id: 'px.versoes', grupo: 'Pixel art', nome: 'Versões anteriores desta arte…', quando: comDoc, fazer: () => $('pxVersoes').click() }]);
+
+// --- varinha mágica e laço
+function juntarSel(d, mask, modo) {
+  if (modo && d.sel) { const m0 = d.sel.mask; for (let i = 0; i < mask.length; i++) mask[i] = modo > 0 ? (m0[i] || mask[i]) : (m0[i] && !mask[i] ? 1 : 0); }
+  const pts = []; for (let i = 0; i < mask.length; i++) if (mask[i]) pts.push([i % d.w, Math.floor(i / d.w)]);
+  selecionar(d, pts);
+}
+function varinha(d, x, y, global, modo) {
+  if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
+  const alvo = pegar(d, x, y), mask = new Uint8Array(d.w * d.h);
+  const igual = (i) => d.dados[i * 4] === alvo[0] && d.dados[i * 4 + 1] === alvo[1] && d.dados[i * 4 + 2] === alvo[2] && d.dados[i * 4 + 3] === alvo[3];
+  if (global) { for (let i = 0; i < mask.length; i++) if (igual(i)) mask[i] = 1; }
+  else {
+    const pilha = [y * d.w + x];
+    while (pilha.length) { const i = pilha.pop(); if (mask[i] || !igual(i)) continue; mask[i] = 1; const cx = i % d.w; if (cx > 0) pilha.push(i - 1); if (cx < d.w - 1) pilha.push(i + 1); if (i >= d.w) pilha.push(i - d.w); if (i < d.w * (d.h - 1)) pilha.push(i + d.w); }
+  }
+  juntarSel(d, mask, modo);
+}
+function selecionarPoligono(d, pts, modo) {
+  const mask = new Uint8Array(d.w * d.h), n = pts.length;
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+    const px_ = x + 0.5, py = y + 0.5; let dentro = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > py) !== (yj > py) && px_ < ((xj - xi) * (py - yi)) / (yj - yi) + xi) dentro = !dentro; }
+    if (dentro) mask[y * d.w + x] = 1;
+  }
+  juntarSel(d, mask, modo);
+}
+// --- pontilhado e degradê (com a matriz de Bayer 4×4, o jeito de fazer meio-tom em pixel art)
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const noPadrao = (x, y) => { const v = BAYER[(y & 3) * 4 + (x & 3)]; return px.padrao === 'ralo' ? v < 4 : px.padrao === 'cheio' ? v < 12 : px.padrao === 'linhas' ? (y & 1) === 0 : ((x + y) & 1) === 0; };
+function pontilhar(d, x, y, c) {
+  const t = Math.max(1, px.tamanho), r = Math.floor((t - 1) / 2);
+  for (let j = -r; j < t - r; j++) for (let i = -r; i < t - r; i++) for (const [sx, sy] of pontosSim(d, x + i, y + j)) { const [wx, wy] = dobra(d, sx, sy); if (noPadrao(wx, wy)) pintarPx(d, sx, sy, c); }
+}
+function degrade(d, x0, y0, x1, y1) {
+  let mask = d.sel ? d.sel.mask : null;
+  if (!mask) { // sem seleção: a área ligada da mesma cor do ponto de partida
+    mask = new Uint8Array(d.w * d.h); const alvo = pegar(d, clamp(x0, 0, d.w - 1), clamp(y0, 0, d.h - 1)), pilha = [clamp(y0, 0, d.h - 1) * d.w + clamp(x0, 0, d.w - 1)];
+    const igual = (i) => d.dados[i * 4] === alvo[0] && d.dados[i * 4 + 1] === alvo[1] && d.dados[i * 4 + 2] === alvo[2] && d.dados[i * 4 + 3] === alvo[3];
+    while (pilha.length) { const i = pilha.pop(); if (mask[i] || !igual(i)) continue; mask[i] = 1; const cx = i % d.w; if (cx > 0) pilha.push(i - 1); if (cx < d.w - 1) pilha.push(i + 1); if (i >= d.w) pilha.push(i - d.w); if (i < d.w * (d.h - 1)) pilha.push(i + d.w); }
+  }
+  const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1, c1 = px.cor[0], c2 = px.cor[1];
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+    if (!mask[y * d.w + x]) continue;
+    const t = clamp(((x - x0) * dx + (y - y0) * dy) / L, 0, 1), limiar = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+    const c = t > limiar ? c2 : c1, i = (y * d.w + x) * 4;
+    if (d.camadas[d.ativa].travada) return;
+    d.dados[i] = c[0]; d.dados[i + 1] = c[1]; d.dados[i + 2] = c[2]; d.dados[i + 3] = c[3];
+  }
+}
+
+// --- girar em qualquer ângulo sem borrar (RotSprite: aumenta 8× com Scale2x, gira e volta ao tamanho)
+function scale2x(src, w, h) {
+  const o = new Uint32Array(w * h * 4), W = w * 2, at = (x, y) => src[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+    let e0 = P, e1 = P, e2 = P, e3 = P;
+    if (A !== D && C !== B) { if (C === A) e0 = C; if (A === B) e1 = B; if (C === D) e2 = C; if (D === B) e3 = B; }
+    o[y * 2 * W + x * 2] = e0; o[y * 2 * W + x * 2 + 1] = e1; o[(y * 2 + 1) * W + x * 2] = e2; o[(y * 2 + 1) * W + x * 2 + 1] = e3;
+  }
+  return o;
+}
+function rotsprite(dados, w, h, graus) {
+  let src = new Uint32Array(new Uint8ClampedArray(dados).buffer), sw = w, sh = h;
+  for (let k = 0; k < 3; k++) { src = scale2x(src, sw, sh); sw *= 2; sh *= 2; }
+  const a = -graus * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), o = new Uint32Array(w * h), cx = w / 2, cy = h / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const rx = x + 0.5 - cx, ry = y + 0.5 - cy, ox = (rx * cs - ry * sn + cx) * 8, oy = (rx * sn + ry * cs + cy) * 8;
+    const ix = Math.floor(ox), iy = Math.floor(oy);
+    if (ix >= 0 && iy >= 0 && ix < sw && iy < sh) o[y * w + x] = src[iy * sw + ix];
+  }
+  return new Uint8ClampedArray(o.buffer);
+}
+function girarAngulo(graus) {
+  const d = docAtivo(); if (!d || !graus) return;
+  if (d.sel || d.flut) { // a seleção gira e fica solta (Mover para ajustar, Enter fixa)
+    if (!d.flut) { guardarPx(d); const img = recortarSel(d, true); iniciarFlut(d, img, img.x, img.y); d.sel = null; }
+    const f = d.flut, lado = Math.ceil(Math.hypot(f.w, f.h)), ox = Math.floor((lado - f.w) / 2), oy = Math.floor((lado - f.h) / 2);
+    const big = new Uint8ClampedArray(lado * lado * 4);
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) for (let k = 0; k < 4; k++) big[((y + oy) * lado + x + ox) * 4 + k] = f.dados[(y * f.w + x) * 4 + k];
+    f.dados = rotsprite(big, lado, lado, graus); f.x -= ox; f.y -= oy; f.w = lado; f.h = lado;
+    px.esq = 'mover'; montarFerramentasPixel(); montarOpcoesPixel(); atualizarCv(d); return;
+  }
+  transformar(d, () => { d.dados = rotsprite(d.dados, d.w, d.h, graus); });
+}
+$('pxGirarAngulo').onclick = () => { const g = prompt('Girar quantos graus? (ex.: 15, 30, 45, -22.5)', '45'); if (g !== null && +g) girarAngulo(+g); };
+
+// --- importar imagem do computador (arrastar para a área de pintura, colar ou botão) e exportar
+async function importarArquivo(arq) {
+  if (!/^image\//.test(arq.type)) { toast('Só imagens (PNG, GIF, JPG).'); return; }
+  const im = await imagemDeBytes(new Uint8Array(await arq.arrayBuffer()), arq.type);
+  const nome = arq.name.replace(/\.\w+$/, '').replace(/[^\w-]+/g, '_') + '.png', base = pasta || projeto?.artes.find(Boolean) || '';
+  const d = novoDoc(null, nome, im); d.sujo = true; d.sugestao = base + nome;
+  px.docs.push(d); px.ativo = d.id; montarDocs(); centralizarDoc(d); atualizarPaleta(); montarOpcoesPixel(); montarCamadasPx(); montarAnim();
+  toast(`Imagem ${im.width}×${im.height} aberta. Salve para escolher onde fica no jogo.`);
+}
+const centroPx = document.querySelector('#vistaPixel .centro');
+centroPx.addEventListener('dragover', (e) => { e.preventDefault(); centroPx.classList.add('soltando'); });
+centroPx.addEventListener('dragleave', () => centroPx.classList.remove('soltando'));
+centroPx.addEventListener('drop', (e) => { e.preventDefault(); centroPx.classList.remove('soltando'); for (const f of e.dataTransfer.files) importarArquivo(f); });
+window.addEventListener('paste', (e) => {
+  if ($('vistaPixel').hidden || e.target.matches('input, textarea')) return;
+  const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
+  if (f && !px.clip) { e.preventDefault(); importarArquivo(f); }
+});
+$('pxImportar').onclick = () => $('pxArquivo').click();
+$('pxArquivo').onchange = (e) => { for (const f of e.target.files) importarArquivo(f); e.target.value = ''; };
+function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function exportarPng(z) {
+  const d = docAtivo(); if (!d) return;
+  const [c, g] = canvasDe(d.w * z, d.h * z); g.drawImage(d.cv, 0, 0, d.w * z, d.h * z);
+  c.toBlob((b) => baixar(d.nome.replace(/\.png$/i, '') + (z > 1 ? `@${z}x` : '') + '.png', b), 'image/png');
+}
+// GIF animado: os quadros da animação (ou a arte toda), com transparência, em escala z.
+function gifDe(quadros, w, h, atrasoCs) {
+  const cores = new Map(); cores.set('t', 0); const paleta = [[0, 0, 0]];
+  const idx = quadros.map((q) => { const o = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) { if (q[i * 4 + 3] < 128) continue; const k = (q[i * 4] >> 3 << 10) | (q[i * 4 + 1] >> 3 << 5) | (q[i * 4 + 2] >> 3); let v = cores.get(k); if (v === undefined) { if (paleta.length >= 256) { v = 1; } else { v = paleta.length; cores.set(k, v); paleta.push([q[i * 4], q[i * 4 + 1], q[i * 4 + 2]]); } } o[i] = v; } return o; });
+  const bits = Math.max(1, Math.ceil(Math.log2(paleta.length))), tam = 1 << bits;
+  const out = []; const b = (...v) => out.push(...v); const w16 = (v) => b(v & 255, v >> 8);
+  b(...'GIF89a'.split('').map((c) => c.charCodeAt(0))); w16(w); w16(h); b(0xf0 | (bits - 1), 0, 0);
+  for (let i = 0; i < tam; i++) b(...(paleta[i] || [0, 0, 0]));
+  b(0x21, 0xff, 11, ...'NETSCAPE2.0'.split('').map((c) => c.charCodeAt(0)), 3, 1, 0, 0, 0);
+  for (const q of idx) {
+    b(0x21, 0xf9, 4, 0x09, atrasoCs & 255, atrasoCs >> 8, 0, 0); // fundo transparente (índice 0), apaga a cada quadro
+    b(0x2c); w16(0); w16(0); w16(w); w16(h); b(0);
+    const min = Math.max(2, bits); b(min);
+    // LZW
+    const clear = 1 << min, eoi = clear + 1; let dic = new Map(), prox = eoi + 1, tamCod = min + 1, acc = 0, nb = 0; const bytes = [];
+    const emit = (c) => { acc |= c << nb; nb += tamCod; while (nb >= 8) { bytes.push(acc & 255); acc >>= 8; nb -= 8; } };
+    emit(clear); let w_ = String(q[0]);
+    for (let i = 1; i < q.length; i++) {
+      const k = q[i], wk = w_ + ',' + k;
+      if (dic.has(wk)) { w_ = wk; continue; }
+      emit(w_.includes(',') ? dic.get(w_) : +w_);
+      if (prox < 4096) { dic.set(wk, prox++); if (prox > (1 << tamCod) && tamCod < 12) tamCod++; } else { emit(clear); dic = new Map(); prox = eoi + 1; tamCod = min + 1; }
+      w_ = String(k);
+    }
+    emit(w_.includes(',') ? dic.get(w_) : +w_); emit(eoi); if (nb > 0) bytes.push(acc & 255);
+    for (let i = 0; i < bytes.length; i += 255) { const p = bytes.slice(i, i + 255); b(p.length, ...p); }
+    b(0);
+  }
+  b(0x3b);
+  return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+}
+function exportarGif(z) {
+  const d = docAtivo(); if (!d) return;
+  const a = d.anim, lista = a ? gradeAnim(d).lista : [0], qw = a ? a.qw : d.w, qh = a ? a.qh : d.h;
+  const quadros = lista.map((k) => { const [x, y] = a ? gradeAnim(d).pos(k) : [0, 0], [c, g] = canvasDe(qw * z, qh * z); g.drawImage(d.cv, x, y, qw, qh, 0, 0, qw * z, qh * z); return g.getImageData(0, 0, qw * z, qh * z).data; });
+  baixar(d.nome.replace(/\.png$/i, '') + '.gif', gifDe(quadros, qw * z, qh * z, Math.round(100 / Math.max(1, a ? a.fps : 8))));
+}
+$('pxExportar').onclick = () => { const z = +$('pxExportarZ').value || 1; if ($('pxExportarTipo').value === 'gif') exportarGif(z); else exportarPng(z); };
+
+registrar([
+  { id: 'px.girarAngulo', grupo: 'Pixel art', nome: 'Girar em qualquer ângulo (sem borrar)…', quando: comDoc, fazer: () => $('pxGirarAngulo').click() },
+  { id: 'px.importar', grupo: 'Pixel art', nome: 'Importar imagem do computador…', quando: naPixel, fazer: () => $('pxImportar').click() },
+  { id: 'px.expPng', grupo: 'Pixel art', nome: 'Exportar PNG 4× (baixar)', quando: comDoc, fazer: () => exportarPng(4) },
+  { id: 'px.expGif', grupo: 'Pixel art', nome: 'Exportar GIF animado 4× (baixar)', quando: comDoc, fazer: () => exportarGif(4) },
+]);
+
+// --- para "Salvar tudo" (um commit só) e para o rascunho automático
+export async function pendentesPixel() {
+  const out = [];
+  for (const d of px.docs) {
+    if (!d.sujo || !d.origem) continue;
+    if (d.flut) { guardarPx(d); fixarFlut(d); }
+    atualizarCv(d, true);
+    const blob = await new Promise((ok) => d.cv.toBlob(ok, 'image/png')), bytes = new Uint8Array(await blob.arrayBuffer()), caminho = d.origem;
+    out.push({ caminho, dados: bytes, depois: () => {
+      const url = d.cv.toDataURL('image/png'); alterados.set(caminho, url); miniaturas.set(caminho, Promise.resolve(d.cv));
+      d.sujo = false; d.salvo = new Date().toLocaleTimeString('pt-BR'); guardarOriginal(d);
+      if (!projeto.arquivos.some((a) => a.caminho === caminho)) projeto.arquivos.push({ caminho, tamanho: bytes.length });
+      window.dispatchEvent(new CustomEvent('arte-salva', { detail: { caminho, url } })); montarDocs(); montarListaArtes();
+    } });
+    if (d.camadas.length > 1) {
+      sincronizar(d);
+      const j = { w: d.w, h: d.h, ativa: d.ativa, camadas: d.camadas.map((c) => { c.g.putImageData(new ImageData(new Uint8ClampedArray(c.dados), d.w, d.h), 0, 0); return { nome: c.nome, visivel: c.visivel, opacidade: c.opacidade, travada: c.travada, png: c.cv.toDataURL('image/png') }; }) };
+      out.push({ caminho: arqCamadas(caminho), dados: JSON.stringify(j) + '\n', depois: () => { if (!projeto.arquivos.some((a) => a.caminho === arqCamadas(caminho))) projeto.arquivos.push({ caminho: arqCamadas(caminho), tamanho: 0 }); } });
+    }
+  }
+  return out;
+}
+export function rascunhoPixel() {
+  return px.docs.filter((d) => d.sujo).map((d) => {
+    sincronizar(d);
+    return { origem: d.origem, nome: d.nome, sugestao: d.sugestao, w: d.w, h: d.h, ativa: d.ativa, anim: d.anim ? { qw: d.anim.qw, qh: d.anim.qh, fps: d.anim.fps, n: d.anim.n } : null,
+      camadas: d.camadas.map((c) => { c.g.putImageData(new ImageData(new Uint8ClampedArray(c.dados), d.w, d.h), 0, 0); return { nome: c.nome, visivel: c.visivel, opacidade: c.opacidade, travada: c.travada, png: c.cv.toDataURL('image/png') }; }) };
+  });
+}
+export async function restaurarPixel(lista) {
+  for (const r of lista || []) {
+    const ims = await Promise.all(r.camadas.map((c) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = c.png; })));
+    const [c0] = canvasDe(r.w, r.h), d = novoDoc(r.origem, r.nome, c0);
+    d.camadas = r.camadas.map((c, k) => { const [cv, g] = canvasDe(r.w, r.h); g.drawImage(ims[k], 0, 0); return Object.assign(camadaNova(d, c.nome, g.getImageData(0, 0, r.w, r.h).data), { visivel: c.visivel, opacidade: c.opacidade, travada: c.travada }); });
+    d.ativa = Math.min(r.ativa || 0, d.camadas.length - 1); d.dados = d.camadas[d.ativa].dados; d.sugestao = r.sugestao; d.sujo = true;
+    if (r.anim) d.anim = Object.assign({ atual: 0, onion: true }, r.anim);
+    atualizarCv(d, true);
+    const ja = px.docs.findIndex((x) => x.origem && x.origem === r.origem); if (ja >= 0) px.docs.splice(ja, 1);
+    px.docs.push(d); px.ativo = d.id;
+  }
+  if (px.docs.length) { montarDocs(); const d = docAtivo(); if (d) centralizarDoc(d); atualizarPaleta(); montarCamadasPx(); montarAnim(); }
+}

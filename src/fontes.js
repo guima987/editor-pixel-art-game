@@ -61,6 +61,33 @@ export function fonteGitHub({ dono, repo, ramo = '', token = '' }) {
       if (j.content?.sha) shas.set(caminho, j.content.sha);
       return j.commit?.html_url || '';
     },
+    async apagar(caminho, mensagem) {
+      if (!token) throw new Error('Para apagar no GitHub, coloque um token (aba Projeto).');
+      let sha = shas.get(caminho);
+      if (!sha) { const r0 = await fetch(`${API}/repos/${dono}/${repo}/contents/${caminhoUrl(caminho)}?ref=${encodeURIComponent(ramo)}`, { headers: cab() }); if (r0.ok) sha = (await r0.json()).sha; }
+      const r = await fetch(`${API}/repos/${dono}/${repo}/contents/${caminhoUrl(caminho)}`, { method: 'DELETE', headers: { ...cab(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: mensagem || `Editor: apagar ${caminho}`, sha, branch: ramo }) });
+      if (!r.ok) throw await erro(r, `Apagar ${caminho}`);
+      shas.delete(caminho);
+    },
+    // Vários arquivos num commit só (API de dados do Git): [{ caminho, dados: Uint8Array | string }].
+    async gravarVarios(itens, mensagem) {
+      if (!token) throw new Error('Para gravar no GitHub, coloque um token (aba Projeto).');
+      const j = async (r, oque) => { if (!r.ok) throw await erro(r, oque); return r.json(); };
+      const h = { ...cab(), 'Content-Type': 'application/json' }, base = `${API}/repos/${dono}/${repo}/git`;
+      const ref = await j(await fetch(`${base}/ref/heads/${encodeURIComponent(ramo)}`, { headers: cab() }), 'Ler o ramo');
+      const pai = await j(await fetch(`${base}/commits/${ref.object.sha}`, { headers: cab() }), 'Ler o último commit');
+      const arvore = [];
+      for (const it of itens) {
+        const bytes = typeof it.dados === 'string' ? utf8(it.dados) : it.dados;
+        const blob = await j(await fetch(`${base}/blobs`, { method: 'POST', headers: h, body: JSON.stringify({ content: base64(bytes), encoding: 'base64' }) }), `Enviar ${it.caminho}`);
+        arvore.push({ path: it.caminho, mode: '100644', type: 'blob', sha: blob.sha });
+      }
+      const nova = await j(await fetch(`${base}/trees`, { method: 'POST', headers: h, body: JSON.stringify({ base_tree: pai.tree.sha, tree: arvore }) }), 'Montar a árvore');
+      const commit = await j(await fetch(`${base}/commits`, { method: 'POST', headers: h, body: JSON.stringify({ message: mensagem, tree: nova.sha, parents: [ref.object.sha] }) }), 'Criar o commit');
+      await j(await fetch(`${base}/refs/heads/${encodeURIComponent(ramo)}`, { method: 'PATCH', headers: h, body: JSON.stringify({ sha: commit.sha }) }), 'Atualizar o ramo');
+      for (const a of arvore) shas.set(a.path, a.sha);
+      return commit.html_url || '';
+    },
     // Gravações de um arquivo (mais nova primeiro): [{ sha, data, msg }].
     async historico(caminho) {
       const r = await fetch(`${API}/repos/${dono}/${repo}/commits?path=${encodeURIComponent(caminho)}&sha=${encodeURIComponent(ramo)}&per_page=40`, { headers: cab() });
@@ -110,6 +137,12 @@ export async function fontePasta(dir) {
       const h = await pegarArquivo(caminho, true), w = await h.createWritable();
       await w.write(typeof dados === 'string' ? utf8(dados) : dados); await w.close();
       return '';
+    },
+    async gravarVarios(itens) { for (const it of itens) await this.gravar(it.caminho, it.dados); return ''; },
+    async apagar(caminho) {
+      const partes = caminho.split('/'); let d = dir;
+      for (const p of partes.slice(0, -1)) d = await d.getDirectoryHandle(p);
+      await d.removeEntry(partes.at(-1));
     },
   };
 }

@@ -65,3 +65,28 @@ Feito primeiro para computador (mouse e teclado). Ordem: um pouco de cada aba em
 **Geral**
 - [x] Atalhos editáveis (⌨ no topo ou Ctrl+K → "Atalhos")
 - [x] Versões anteriores de artes, mapas e interface (histórico do GitHub)
+
+## Rodada 4 (segunda entrevista — feita)
+**Pixel art**
+- [x] Varinha mágica (W; Shift: a cor em toda a arte) e laço (Q); Ctrl soma, Alt tira
+- [x] Girar em qualquer ângulo sem borrar (RotSprite), na arte ou na seleção
+- [x] Pontilhado (N: xadrez, ralo, cheio, linhas) e degradê pontilhado (F: da cor 1 à cor 2)
+- [x] Importar (arrastar imagem para a área de pintura, colar ou botão) e exportar PNG 1×–8× e GIF animado
+
+**Mapas**
+- [x] Caminho (K): estrada ou rio arrastando, com largura; bordas e curvas pelo autotile
+- [x] Zonas e portas (A): áreas com nome e portas que levam a outro mapa (duplo clique abre o destino)
+- [x] Gerar mapa: árvores, pedras, flores, lago e trilha sorteados (o mesmo número gera o mesmo mapa)
+- [x] Colisões automáticas para árvores, pedras e prédios (a biblioteca pode dizer a colisão de cada peça)
+
+**Interface**
+- [x] Aba Textos: lê todas as telas do jogo e lista o que está escrito para trocar
+- [x] Sons por elemento: ao apertar e ao passar o mouse
+- [x] Ícone dentro do elemento (antes ou depois do texto, com tamanho)
+- [x] Editor visual das bordas do painel (9-slice) com prévia em três tamanhos
+
+**Geral**
+- [x] Aba Arquivos: renomear/mover (trocando o caminho onde é usado), duplicar, apagar, "onde é usado"
+- [x] Salvar tudo num commit só (Ctrl+Alt+S)
+- [x] Rascunho automático no navegador (oferece recuperar ao abrir o projeto)
+- [x] Aba Sons: ouvir, trocar, baixar e gerar efeitos no ElevenLabs (só efeitos, com a chave da sua conta)

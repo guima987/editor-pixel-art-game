@@ -1,10 +1,13 @@
 // Começo do editor: abas, abrir projeto (GitHub ou pasta), configuração (editor.json) e avisos de não salvo.
 import { $, toast, estado, escHtml } from './util.js';
 import { fonteGitHub, fontePasta, abrirProjeto } from './fontes.js';
-import { iniciarPixel, definirProjetoPixel, artesNaoSalvas } from './pixel.js';
-import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface } from './interface.js';
-import { definirProjetoDados, dadosNaoSalvos } from './dados.js';
-import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas } from './mapas.js';
+import { iniciarPixel, definirProjetoPixel, artesNaoSalvas, pendentesPixel, rascunhoPixel, restaurarPixel } from './pixel.js';
+import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface, pendenteInterface, rascunhoInterface, restaurarInterface } from './interface.js';
+import { definirProjetoDados, dadosNaoSalvos, pendenteDados, rascunhoDados, restaurarDados } from './dados.js';
+import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas, pendenteMapa, rascunhoMapa, restaurarMapa } from './mapas.js';
+import { textosNaoSalvos } from './textos.js';
+import './arquivos.js';
+import './sons.js';
 import { registrar, abrirPaleta, abrirAtalhos } from './comandos.js';
 
 const guardar = {
@@ -13,7 +16,7 @@ const guardar = {
 };
 
 // --- abas
-const ABAS = { Projeto: 'vistaProjeto', Pixel: 'vistaPixel', Interface: 'vistaInterface', Mapas: 'vistaMapas', Dados: 'vistaDados' };
+const ABAS = { Projeto: 'vistaProjeto', Pixel: 'vistaPixel', Interface: 'vistaInterface', Mapas: 'vistaMapas', Textos: 'vistaTextos', Sons: 'vistaSons', Dados: 'vistaDados', Arquivos: 'vistaArquivos' };
 function abrirAba(nome) {
   for (const [n, v] of Object.entries(ABAS)) { $('aba' + n).classList.toggle('ativo', n === nome); $(v).hidden = n !== nome; }
   if (nome === 'Interface') requestAnimationFrame(mostrarInterface);
@@ -23,9 +26,9 @@ function abrirAba(nome) {
 for (const n of Object.keys(ABAS)) $('aba' + n).onclick = () => abrirAba(n);
 $('abrirPaleta').onclick = () => abrirPaleta();
 $('abrirAtalhos').onclick = () => abrirAtalhos();
-const NOMES_ABAS = { Projeto: 'Projeto', Pixel: 'Pixel art', Interface: 'Interface', Mapas: 'Mapas', Dados: 'Dados' };
+const NOMES_ABAS = { Projeto: 'Projeto', Pixel: 'Pixel art', Interface: 'Interface', Mapas: 'Mapas', Textos: 'Textos', Sons: 'Sons', Dados: 'Dados', Arquivos: 'Arquivos' };
 registrar(Object.entries(NOMES_ABAS).map(([n, nome], i) => ({ id: 'aba.' + n, grupo: 'Abas', nome: `Ir para ${nome}`, tecla: `Alt+${i + 1}`, fazer: () => abrirAba(n) })));
-window.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); abrirAba(Object.keys(NOMES_ABAS)[+e.key - 1]); } });
+window.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); abrirAba(Object.keys(NOMES_ABAS)[+e.key - 1]); } });
 
 // --- projeto
 let projeto = null;
@@ -71,6 +74,7 @@ async function usarFonte(fonte, lembrar) {
   mostrarConfig();
   definirProjetoPixel(projeto); definirProjetoDados(projeto); definirProjetoMapas(projeto);
   await definirProjetoInterface(projeto);
+  oferecerRascunho();
   toast(`Projeto aberto: ${projeto.arquivos.length} arquivos, ${projeto.imagens().length} artes.`);
   return true;
 }
@@ -145,7 +149,7 @@ $('cfgSalvar').onclick = async () => {
 };
 $('cfgRecarregar').onclick = async () => { if (projeto) await usarFonte(projeto.fonte, null); };
 
-window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfaceNaoSalva() || dadosNaoSalvos() || mapaNaoSalvo()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfaceNaoSalva() || dadosNaoSalvos() || mapaNaoSalvo() || textosNaoSalvos()) { e.preventDefault(); e.returnValue = ''; } });
 
 // --- início: ?repo=dono/nome&ramo=… abre direto (só leitura se não houver token lembrado)
 iniciarPixel();
@@ -158,3 +162,53 @@ if (pedido && /^[\w.-]+\/[\w.-]+$/.test(pedido)) {
   const t = guardar.ler(`token:${dono}/${repo}`); if (t) { $('ghToken').value = t; $('ghLembrar').checked = true; }
   abrirGitHub(dono, repo, q.get('ramo') || '', t || '').then(() => abrirAba(q.get('aba') || 'Pixel'));
 } else abrirAba('Projeto');
+
+
+// ------------------------------------------------------------ salvar tudo: artes, mapa, interface e dados num commit só
+async function salvarTudo() {
+  if (!projeto) return;
+  if (!projeto.fonte.podeGravar) { toast('Só leitura: coloque um token do GitHub na aba Projeto.'); return; }
+  const itens = [...await pendentesPixel(), pendenteMapa(), pendenteInterface(), pendenteDados()].filter(Boolean);
+  if (!itens.length) { toast('Nada para salvar: está tudo gravado.'); return; }
+  $('salvarTudo').disabled = true; marcarPub(`Salvando ${itens.length} arquivo(s)…`, 'indo');
+  try {
+    const nomes = itens.map((i) => i.caminho.split('/').pop());
+    await projeto.fonte.gravarVarios(itens.map(({ caminho, dados }) => ({ caminho, dados })), `Editor: ${nomes.slice(0, 4).join(', ')}${nomes.length > 4 ? ` e mais ${nomes.length - 4}` : ''}`);
+    for (const i of itens) i.depois();
+    toast(`Salvo num commit só: ${itens.length} arquivo(s).`);
+    aoGravar(itens[0].caminho); limparRascunho();
+  } catch (e) { toast('Não deu para salvar: ' + e.message); marcarPub('Não salvou', 'erro'); }
+  $('salvarTudo').disabled = false;
+}
+$('salvarTudo').onclick = salvarTudo;
+window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); salvarTudo(); } });
+registrar([{ id: 'geral.salvarTudo', grupo: 'Geral', nome: 'Salvar tudo (um commit só)', tecla: 'Ctrl+Alt+S', fazer: salvarTudo }]);
+
+// ------------------------------------------------------------ rascunho automático (no navegador): volta o que não foi salvo
+const bd = () => new Promise((ok, erro) => { const r = indexedDB.open('editorpx', 1); r.onupgradeneeded = () => r.result.createObjectStore('rascunhos'); r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); });
+async function bdFazer(modo, fn) { const db = await bd(); return new Promise((ok, erro) => { const t = db.transaction('rascunhos', modo), q = fn(t.objectStore('rascunhos')); t.oncomplete = () => ok(q?.result); t.onerror = () => erro(t.error); }); }
+const chaveRascunho = () => projeto && projeto.fonte.nome;
+let ultimoRascunho = '';
+async function guardarRascunho() {
+  if (!projeto) return;
+  try {
+    const r = { pixel: rascunhoPixel(), mapa: rascunhoMapa(), interface: rascunhoInterface(), dados: rascunhoDados() };
+    const vazio = !r.pixel.length && !r.mapa && !r.interface && !r.dados;
+    const txt = vazio ? '' : JSON.stringify(r);
+    if (txt === ultimoRascunho) return;
+    ultimoRascunho = txt;
+    if (vazio) await bdFazer('readwrite', (s) => s.delete(chaveRascunho()));
+    else await bdFazer('readwrite', (s) => s.put({ ...r, quando: Date.now() }, chaveRascunho()));
+  } catch { /* sem armazenamento: segue sem rascunho */ }
+}
+async function limparRascunho() { ultimoRascunho = ''; try { await bdFazer('readwrite', (s) => s.delete(chaveRascunho())); } catch { /* nada */ } }
+setInterval(guardarRascunho, 5000);
+async function oferecerRascunho() {
+  let r; try { r = await bdFazer('readonly', (s) => s.get(chaveRascunho())); } catch { return; }
+  if (!r) return;
+  const partes = [r.pixel?.length && `${r.pixel.length} arte(s)`, r.mapa && 'o mapa', r.interface && 'a interface', r.dados && 'dados'].filter(Boolean).join(', ');
+  const quando = new Date(r.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  if (!confirm(`Tem um rascunho não salvo de ${quando} (${partes}).\n\nRecuperar? (Cancelar apaga o rascunho.)`)) { limparRascunho(); return; }
+  await restaurarPixel(r.pixel); restaurarMapa(r.mapa); restaurarInterface(r.interface); restaurarDados(r.dados);
+  toast('Rascunho recuperado. Confira e salve (Ctrl+Alt+S salva tudo).');
+}

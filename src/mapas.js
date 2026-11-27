@@ -11,6 +11,7 @@
 //               { "nome": "Por cima", "tipo": "ladrilhos", "frente": true, "itens": [] }],
 //   "colisoes": [{ "x", "y", "w", "h" } | { "t": "c", "x", "y", "r" }],
 //   "marcadores": [{ "tipo": "inimigo", "x", "y" }],
+//   "zonas": [{ "nome", "tipo": "zona"|"porta", "x", "y", "w", "h", "destino": "mapas/outro.json", "props" }],
 //   "props": { "chave": "valor" } }
 import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto } from './util.js';
 import { icone } from './icones.js';
@@ -34,12 +35,14 @@ const ui = {
   sel: null, // { tipo: 'obj'|'col'|'mar', camada, i }
   grupo: [], // seleção de vários: [{ tipo, camada, o }]
   alvo: 'ladrilho', // balde e retângulo: 'ladrilho' ou 'terreno'
+  largCaminho: 2, // ferramenta de caminho: largura em células
+  vis2: { zonas: true },
   mouse: { x: -1, y: -1, wx: 0, wy: 0, dentro: false }, arr: null, pan: null, espaco: false,
 };
 const FERR = [
   ['sel', 'Selecionar', 'V'], ['ladrilho', 'Ladrilho', 'B'], ['borracha', 'Borracha', 'E'],
   ['objeto', 'Objeto', 'O'], ['grade', 'Terreno', 'G'], ['colRet', 'Colisão ▭', 'R'],
-  ['colCirc', 'Colisão ◯', 'C'], ['marcador', 'Marcador', 'M'], ['balde', 'Balde', 'F'], ['retangulo', 'Retângulo', 'U'], ['mao', 'Mover tela', 'H'],
+  ['colCirc', 'Colisão ◯', 'C'], ['marcador', 'Marcador', 'M'], ['balde', 'Balde', 'F'], ['retangulo', 'Retângulo', 'U'], ['caminho', 'Caminho', 'K'], ['zona', 'Zona/porta', 'A'], ['mao', 'Mover tela', 'H'],
 ];
 const COR_COLISAO = 'rgba(255,0,0,0.55)';
 
@@ -69,7 +72,7 @@ export const mapaNaoSalvo = () => sujo();
 function preparar(m) {
   const n = m.largura * m.altura;
   m.ladrilho ||= projeto.cfg.ladrilho || 16;
-  m.folhas ||= []; m.camadas ||= []; m.colisoes ||= []; m.marcadores ||= []; m.props ||= {};
+  m.folhas ||= []; m.camadas ||= []; m.colisoes ||= []; m.marcadores ||= []; m.props ||= {}; m.zonas ||= [];
   m.grades = (m.grades || []).map((gr) => ({ nome: gr.nome, cor: gr.cor || '#888888', v: gr.v || unrle(gr.dados, n) }));
   if (!m.camadas.length) m.camadas.push({ nome: 'Chão', tipo: 'ladrilhos', itens: [] }, { nome: 'Objetos', tipo: 'objetos', itens: [] });
   return m;
@@ -107,20 +110,23 @@ function novo() {
 async function salvar() {
   if (!mapa) return;
   if (!projeto.fonte.podeGravar) { toast('Só leitura: coloque um token do GitHub na aba Projeto para gravar.'); return; }
+  const txt = prepararSalvar();
+  try {
+    $('mpSalvar').disabled = true;
+    await projeto.fonte.gravar(caminho, txt, `Editor de mapas: ${caminho}`);
+    depoisDeSalvar(txt);
+    toast(`Mapa salvo: ${caminho}`);
+  } catch (e) { toast('Não deu para salvar: ' + e.message); } finally { $('mpSalvar').disabled = false; atualizarInfo(); }
+}
+function depoisDeSalvar(txt) { salvoTxt = txt; if (!projeto.arquivos.some((a) => a.caminho === caminho)) { projeto.arquivos.push({ caminho, tamanho: txt.length }); montarLista(); } atualizarInfo(); }
+function prepararSalvar() {
   // Folhas que nenhum item usa saem da lista (os índices são refeitos).
   const usadas = new Set();
   for (const k of mapa.camadas) for (const it of k.itens) usadas.add(k.tipo === 'ladrilhos' ? it[2] : it.f);
   const novas = mapa.folhas.filter((_, i) => usadas.has(i)), ind = new Map(mapa.folhas.map((f, i) => [i, novas.indexOf(f)]));
   for (const k of mapa.camadas) for (const it of k.itens) { if (k.tipo === 'ladrilhos') it[2] = ind.get(it[2]); else it.f = ind.get(it.f); }
   mapa.folhas = novas;
-  const txt = serializar(mapa);
-  try {
-    $('mpSalvar').disabled = true;
-    await projeto.fonte.gravar(caminho, txt, `Editor de mapas: ${caminho}`);
-    salvoTxt = txt;
-    if (!projeto.arquivos.some((a) => a.caminho === caminho)) { projeto.arquivos.push({ caminho, tamanho: txt.length }); montarLista(); }
-    toast(`Mapa salvo: ${caminho}`);
-  } catch (e) { toast('Não deu para salvar: ' + e.message); } finally { $('mpSalvar').disabled = false; atualizarInfo(); }
+  return serializar(mapa);
 }
 $('mpNovo').onclick = novo;
 $('mpSalvar').onclick = salvar;
@@ -245,6 +251,13 @@ function desenharConteudo(T, W, H) {
       for (const [o] of ord) desenharObj(o, alfa);
     }
   });
+  if (ui.vis2.zonas) for (const z of mapa.zonas) {
+    const porta = z.tipo === 'porta';
+    g.fillStyle = porta ? 'rgba(242,179,61,0.18)' : 'rgba(74,163,255,0.14)'; g.fillRect(z.x, z.y, z.w, z.h);
+    g.strokeStyle = porta ? '#f2b33d' : '#4aa3ff'; g.lineWidth = 1 / cam.z; g.setLineDash([5 / cam.z, 3 / cam.z]); g.strokeRect(z.x, z.y, z.w, z.h); g.setLineDash([]);
+    g.fillStyle = porta ? '#f2b33d' : '#9cc9ff'; g.font = `${Math.max(5, 11 / cam.z)}px system-ui`; g.textAlign = 'left';
+    g.fillText((porta ? '🚪 ' : '') + (z.nome || '') + (porta && z.destino ? ` → ${z.destino.split('/').pop().replace(/\.json$/, '')}` : ''), z.x + 2 / cam.z, z.y + 12 / cam.z);
+  }
   if (ui.vis.colisoes) {
     g.fillStyle = COR_COLISAO;
     for (const c of mapa.colisoes) { g.beginPath(); if (c.t === 'c') g.arc(c.x, c.y, c.r, 0, Math.PI * 2); else g.rect(c.x, c.y, c.w, c.h); g.fill(); }
@@ -283,6 +296,7 @@ function quadro() {
     for (const r of ui.grupo) { const o = r.o; g.beginPath(); if (r.tipo === 'obj') { const b = caixaObj(o); g.rect(b.x, b.y, b.w, b.h); } else if (r.tipo === 'col') { if (o.t === 'c') g.arc(o.x, o.y, o.r, 0, Math.PI * 2); else g.rect(o.x, o.y, o.w, o.h); } else g.arc(o.x, o.y, 6, 0, Math.PI * 2); g.stroke(); }
     g.setLineDash([]);
   }
+  if (ui.arr && ui.arr.zona) { const q = retMundo(ui.arr.wx, ui.arr.wy, ui.mouse.wx, ui.mouse.wy); g.strokeStyle = '#4aa3ff'; g.lineWidth = 1 / cam.z; g.strokeRect(q.x, q.y, q.w, q.h); }
   if (ui.arr && (ui.arr.caixa || ui.arr.ret)) { // retângulo de seleção ou de pintura
     const a = ui.arr, r_ = a.caixa ? retMundo(a.wx, a.wy, ui.mouse.wx, ui.mouse.wy) : retCelulas(a.cx, a.cy, Math.floor(ui.mouse.wx / T), Math.floor(ui.mouse.wy / T));
     g.fillStyle = 'rgba(74,163,255,0.12)'; g.strokeStyle = '#4aa3ff'; g.lineWidth = 1 / cam.z;
@@ -415,6 +429,7 @@ function pegar(wx, wy) {
     const c = mapa.colisoes[i];
     if (c.t === 'c' ? Math.hypot(c.x - wx, c.y - wy) <= c.r : wx >= c.x && wy >= c.y && wx < c.x + c.w && wy < c.y + c.h) return { tipo: 'col', i };
   }
+  if (ui.vis2.zonas) for (let i = mapa.zonas.length - 1; i >= 0; i--) { const z = mapa.zonas[i]; if (wx >= z.x && wy >= z.y && wx < z.x + z.w && wy < z.y + z.h) return { tipo: 'zon', i }; }
   return null;
 }
 function selecionado() {
@@ -422,10 +437,11 @@ function selecionado() {
   if (s.tipo === 'obj') return mapa.camadas[s.camada]?.itens[s.i] || null;
   if (s.tipo === 'col') return mapa.colisoes[s.i] || null;
   if (s.tipo === 'mar') return mapa.marcadores[s.i] || null;
+  if (s.tipo === 'zon') return mapa.zonas[s.i] || null;
   return null;
 }
 // Seleção: um item (ui.sel, por índice) ou vários (ui.grupo, por referência).
-const listaDe = (r) => (r.tipo === 'obj' ? mapa.camadas[r.camada].itens : r.tipo === 'col' ? mapa.colisoes : mapa.marcadores);
+const listaDe = (r) => (r.tipo === 'obj' ? mapa.camadas[r.camada].itens : r.tipo === 'col' ? mapa.colisoes : r.tipo === 'zon' ? mapa.zonas : mapa.marcadores);
 function refDe(s) { const l = listaDe(s); return { tipo: s.tipo, camada: s.camada, o: l[s.i] }; }
 const selDe = (r) => ({ tipo: r.tipo, camada: r.camada, i: listaDe(r).indexOf(r.o) });
 function refsAtuais() { return ui.grupo.length ? ui.grupo : ui.sel && selecionado() ? [refDe(ui.sel)] : []; }
@@ -501,6 +517,8 @@ cv.addEventListener('pointerdown', (e) => {
     if (p.n > 1) { o.n = p.n; o.fps = 6; }
     k.itens.push(o); ui.sel = { tipo: 'obj', camada: ui.camada, i: k.itens.length - 1 }; montarSel();
   } else if (f === 'grade') { guardar(); pintarGrade(cx, cy, dir ? 0 : 1); ui.arr = { grade: dir ? 0 : 1 }; }
+  else if (f === 'caminho') { if (!mapa.grades[ui.grade]) { toast('Crie um terreno (ex.: terra ou água) em “+ Terreno”.'); return; } guardar(); pintarCaminho(cx, cy, dir ? 0 : 1); ui.arr = { caminho: dir ? 0 : 1, cx, cy }; }
+  else if (f === 'zona') { ui.arr = { zona: true, wx, wy }; }
   else if (f === 'colRet' || f === 'colCirc') {
     if (dir) { const p = pegar(wx, wy); if (p && p.tipo === 'col') { guardar(); mapa.colisoes.splice(p.i, 1); } return; }
     ui.arr = { wx, wy };
@@ -538,6 +556,7 @@ cv.addEventListener('pointermove', (e) => {
     o.x = Math.round(a.x + dx); o.y = Math.round(a.y + dy); montarSelValores();
   } else if (ui.ferr === 'ladrilho' && (cx !== a.cx || cy !== a.cy)) { pintarLadrilho(cx, cy, a.dir); a.cx = cx; a.cy = cy; }
   else if (ui.ferr === 'grade') pintarGrade(cx, cy, a.grade);
+  else if (ui.ferr === 'caminho' && (cx !== a.cx || cy !== a.cy)) { for (const [x, y] of linhaCel(a.cx, a.cy, cx, cy)) pintarCaminho(x, y, a.caminho); a.cx = cx; a.cy = cy; }
   else if (ui.ferr === 'borracha') {
     const k = camadaAtiva();
     if (k && k.tipo === 'objetos') { const p = pegar(wx, wy); if (p && p.tipo === 'obj') mapa.camadas[p.camada].itens.splice(p.i, 1); }
@@ -546,6 +565,12 @@ cv.addEventListener('pointermove', (e) => {
 });
 cv.addEventListener('pointerleave', () => { ui.mouse.dentro = false; });
 cv.addEventListener('pointerup', () => {
+  if (ui.arr && mapa && ui.ferr === 'zona') {
+    const T = mapa.ladrilho, a = ui.arr, x0 = Math.floor(Math.min(a.wx, ui.mouse.wx) / T) * T, y0 = Math.floor(Math.min(a.wy, ui.mouse.wy) / T) * T;
+    const x1 = Math.ceil(Math.max(a.wx, ui.mouse.wx) / T) * T, y1 = Math.ceil(Math.max(a.wy, ui.mouse.wy) / T) * T;
+    guardar(); mapa.zonas.push({ nome: `Zona ${mapa.zonas.length + 1}`, tipo: 'zona', x: x0, y: y0, w: Math.max(T, x1 - x0), h: Math.max(T, y1 - y0) });
+    ui.sel = { tipo: 'zon', i: mapa.zonas.length - 1 }; ui.grupo = []; montarSel();
+  }
   if (ui.arr && mapa && (ui.ferr === 'colRet' || ui.ferr === 'colCirc')) {
     const c = colisaoDoArrasto(); guardar(); mapa.colisoes.push(c); ui.sel = { tipo: 'col', i: mapa.colisoes.length - 1 }; montarSel();
   }
@@ -632,6 +657,13 @@ function montarOpcoes() {
     const sg = $('mpAlvoGrade'); if (sg) sg.onchange = (e) => { ui.grade = +e.target.value; ui.alvo = 'terreno'; montarOpcoes(); };
     return;
   }
+  if (ui.ferr === 'caminho') {
+    box.innerHTML = `<h3>Caminho</h3><div class="linha"><select id="mpCamGrade">${(mapa?.grades || []).map((gr, i) => `<option value="${i}" ${i === ui.grade ? 'selected' : ''}>${escHtml(gr.nome)}</option>`).join('')}</select><label>Largura <input type="number" id="mpCamLarg" min="1" max="8" value="${ui.largCaminho}" style="width:52px"></label></div><span class="dica">Arraste para desenhar estrada, rio ou trilha: as bordas e curvas saem sozinhas. Direito apaga.</span>`;
+    if ($('mpCamGrade')) $('mpCamGrade').onchange = (e) => { ui.grade = +e.target.value; };
+    $('mpCamLarg').oninput = (e) => { ui.largCaminho = clamp(+e.target.value || 1, 1, 8); };
+    return;
+  }
+  if (ui.ferr === 'zona') { box.innerHTML = '<h3>Zona ou porta</h3><span class="dica">Arraste para marcar uma área com nome (onde inimigos nascem, área segura…). No painel da direita, mude para “porta” e diga para qual mapa ela leva. Duplo clique numa porta abre o mapa de destino.</span>'; return; }
   if (ui.ferr === 'marcador') {
     const tipos = [...new Set([...bib.marcadores.map((m) => m.tipo), ...(mapa?.marcadores || []).map((m) => m.tipo)])];
     box.innerHTML = `<h3>Marcador</h3><input type="text" id="mpMarcTipo" list="mpMarcTipos" placeholder="tipo (ex.: inimigo)" value="${escHtml(ui.marcador)}"><datalist id="mpMarcTipos">${tipos.map((t) => `<option value="${escHtml(t)}">${escHtml(bib.marcadores.find((m) => m.tipo === t)?.nome || '')}</option>`).join('')}</datalist>${enc}<span class="dica">Esquerdo coloca, direito tira.</span>`;
@@ -665,6 +697,7 @@ function montarCamadas() {
   const sep = document.createElement('div'); sep.className = 'dica'; sep.textContent = 'Fixas:'; box.append(sep);
   linha(`Marcadores <small>${mapa.marcadores.length}</small>`, false, !ui.vis.marcadores, null, () => { ui.vis.marcadores = !ui.vis.marcadores; });
   linha(`Colisões <small>${mapa.colisoes.length}</small>`, false, !ui.vis.colisoes, null, () => { ui.vis.colisoes = !ui.vis.colisoes; });
+  linha(`Zonas e portas <small>${mapa.zonas.length}</small>`, false, !ui.vis2.zonas, null, () => { ui.vis2.zonas = !ui.vis2.zonas; });
   mapa.grades.forEach((gr, i) => {
     const d = linha(`<span class="amostra" style="background:${escHtml(gr.cor)}"></span>Terreno: ${escHtml(gr.nome)}`, ui.ferr === 'grade' && ui.grade === i, ui.ocultas.has('g' + i),
       () => { ui.grade = i; if (ui.ferr !== 'grade') trocarFerramenta('grade'); }, () => { const id = 'g' + i; if (ui.ocultas.has(id)) ui.ocultas.delete(id); else ui.ocultas.add(id); },
@@ -741,11 +774,19 @@ function montarSel() {
     h = `<b>Marcador</b><div class="campo"><label>Tipo</label><input type="text" id="mpSelTipo" list="mpMarcTipos2" value="${escHtml(o.tipo || '')}"></div>
       <datalist id="mpMarcTipos2">${bib.marcadores.map((m) => `<option value="${escHtml(m.tipo)}">${escHtml(m.nome || '')}</option>`).join('')}</datalist>
       <div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}</div>`;
+  } else if (s.tipo === 'zon') {
+    const mapas = arquivosMapas().filter((c) => c !== caminho);
+    h = `<b>${o.tipo === 'porta' ? 'Porta' : 'Zona'}</b>
+      <div class="campo"><label>Nome</label><input type="text" id="mpZNome" value="${escHtml(o.nome || '')}"></div>
+      <div class="campo"><label>Tipo</label><select id="mpZTipo"><option value="zona" ${o.tipo !== 'porta' ? 'selected' : ''}>zona (área com nome)</option><option value="porta" ${o.tipo === 'porta' ? 'selected' : ''}>porta (leva a outro mapa)</option></select></div>
+      ${o.tipo === 'porta' ? `<div class="campo"><label>Leva a</label><select id="mpZDestino"><option value="">(escolha o mapa)</option>${mapas.map((c) => `<option ${c === o.destino ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}</select></div>${o.destino ? '<button id="mpZAbrir">Abrir o mapa de destino</button>' : ''}` : ''}
+      <div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}</div><div class="linha">${num('mpSelW', 'Larg.', o.w)}${num('mpSelH', 'Alt.', o.h)}</div>
+      <h3 style="margin-top:6px">Propriedades (o jogo lê)</h3><div id="mpSelProps"></div><button id="mpSelPropNova">+ Propriedade</button>`;
   } else {
     h = o.t === 'c' ? `<b>Colisão redonda</b><div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}${num('mpSelR', 'Raio', o.r)}</div>`
       : `<b>Colisão</b><div class="linha">${num('mpSelX', 'X', o.x)}${num('mpSelY', 'Y', o.y)}</div><div class="linha">${num('mpSelW', 'Larg.', o.w)}${num('mpSelH', 'Alt.', o.h)}</div>`;
   }
-  if (s.tipo !== 'col') h += `<h3 style="margin-top:6px">Propriedades (o jogo lê)</h3><div id="mpSelProps"></div><button id="mpSelPropNova">+ Propriedade</button>`;
+  if (s.tipo === 'obj' || s.tipo === 'mar') h += `<h3 style="margin-top:6px">Propriedades (o jogo lê)</h3><div id="mpSelProps"></div><button id="mpSelPropNova">+ Propriedade</button>`;
   if (s.tipo === 'obj') h += `<div class="linha"><button id="mpGH" class="${o.fh ? 'ativo' : ''}" title="X">Espelhar ↔</button><button id="mpGV" class="${o.fv ? 'ativo' : ''}" title="Y">Espelhar ↕</button><button id="mpGZ" title="Z">Girar 90°${o.rot ? ` (${o.rot * 90}°)` : ''}</button></div>`;
   h += '<div class="linha"><button id="mpSelDup" title="Ctrl+D">Duplicar</button><button id="mpSelApaga" class="perigo" title="Delete">Apagar</button></div>';
   box.innerHTML = h;
@@ -756,6 +797,12 @@ function montarSel() {
   const ch = $('mpSelChao'); if (ch) ch.onchange = (e) => { guardar(); if (e.target.checked) o.chao = true; else delete o.chao; };
   $('mpSelDup').onclick = duplicarSel; $('mpSelApaga').onclick = apagarSel;
   if ($('mpSelProps')) montarPropsObj(o);
+  if ($('mpZNome')) {
+    $('mpZNome').onchange = (e) => { guardar(); o.nome = e.target.value; };
+    $('mpZTipo').onchange = (e) => { guardar(); o.tipo = e.target.value; if (o.tipo !== 'porta') delete o.destino; montarSel(); };
+    if ($('mpZDestino')) $('mpZDestino').onchange = (e) => { guardar(); o.destino = e.target.value || undefined; montarSel(); };
+    if ($('mpZAbrir')) $('mpZAbrir').onclick = () => { $('mpLista').value = o.destino; abrir(o.destino); };
+  }
   if ($('mpGH')) { $('mpGH').onclick = () => girar('h'); $('mpGV').onclick = () => girar('v'); $('mpGZ').onclick = () => girar('z'); }
 }
 function montarSelValores() {
@@ -1091,3 +1138,104 @@ registrar([
   { id: 'mp.versoes', grupo: 'Mapas', nome: 'Versões anteriores deste mapa…', quando: comMapa, fazer: () => $('mpVersoes').click() },
 ]);
 window.addEventListener('projeto-pixel', () => lerPrefabs());
+
+// ------------------------------------------------------------ caminho: terreno pintado ao longo do arraste, com largura
+function linhaCel(x0, y0, x1, y1) {
+  const pts = [], dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+  for (;;) { pts.push([x0, y0]); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+  return pts;
+}
+function pintarCaminho(cx, cy, v) {
+  const gr = mapa.grades[ui.grade]; if (!gr) return;
+  const L = ui.largCaminho, r = (L - 1) / 2;
+  for (let j = -Math.ceil(r); j <= Math.ceil(r); j++) for (let i = -Math.ceil(r); i <= Math.ceil(r); i++) {
+    if (L > 2 && i * i + j * j > (r + 0.5) * (r + 0.5)) continue;
+    if (L <= 2 && (i < 0 || j < 0 || i >= L || j >= L)) continue;
+    const x = cx + i, y = cy + j; if (x >= 0 && y >= 0 && x < mapa.largura && y < mapa.altura) gr.v[y * mapa.largura + x] = v;
+  }
+}
+// Duplo clique numa porta abre o mapa de destino.
+cv.addEventListener('dblclick', (e) => {
+  if (!mapa) return;
+  const r = cv.getBoundingClientRect(), [wx, wy] = paraMundo(e.clientX - r.left, e.clientY - r.top);
+  const z = mapa.zonas.find((q) => q.tipo === 'porta' && q.destino && wx >= q.x && wy >= q.y && wx < q.x + q.w && wy < q.y + q.h);
+  if (z) { $('mpLista').value = z.destino; abrir(z.destino); }
+});
+
+// ------------------------------------------------------------ colisão automática: árvores, pedras e prédios ganham a sua
+function colisoesAuto(quieto = false) {
+  if (!mapa) return 0;
+  guardar();
+  mapa.colisoes = mapa.colisoes.filter((c) => !c.auto);
+  let n = 0;
+  for (const k of mapa.camadas) if (k.tipo === 'objetos') for (const o of k.itens) {
+    if (o.chao) continue;
+    const peca = o.tipo && bib.pecas.find((p) => p.nome === o.tipo);
+    if (peca && peca.colisao === false) continue;
+    if (peca && peca.colisao) { const c = peca.colisao; mapa.colisoes.push(c.t === 'c' ? { t: 'c', x: Math.round(o.x + (c.dx || 0)), y: Math.round(o.y + (c.dy || 0)), r: c.r, auto: true } : { x: Math.round(o.x + c.x), y: Math.round(o.y + c.y), w: c.w, h: c.h, auto: true }); n++; continue; }
+    if (o.w < 20 && o.h < 20) continue; // enfeite pequeno (flor, capim) não bloqueia
+    const r = Math.max(3, Math.round(Math.min(o.w, o.h) * 0.22));
+    mapa.colisoes.push({ t: 'c', x: Math.round(o.x), y: Math.round(o.y - r * 0.6), r, auto: true }); n++;
+  }
+  montarCamadas(); if (!quieto) toast(`${n} colisão(ões) automática(s). As feitas à mão continuam; rodar de novo refaz só as automáticas.`);
+  return n;
+}
+$('mpColAuto').onclick = () => colisoesAuto();
+
+// ------------------------------------------------------------ gerar mapa: árvores, pedras, flores, lago e trilha sorteados
+function sorteio(semente) { let a = semente >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const GRUPOS = { arvores: /^(arv|arvore|tree)/i, pedras: /^(rocha|rock|stone|pedra_m)/i, flores: /^(flor\d|capim\d|cogu\d|pedrinha|erva|grass|flower)/i, arbustos: /^(arbusto|bush)/i };
+function gerarMapa(op) {
+  const rnd = sorteio(op.semente || Date.now()), W = mapa.largura, H = mapa.altura, T = mapa.ladrilho;
+  guardar();
+  const gTerra = mapa.grades.find((g) => /terra|dirt|caminho/i.test(g.nome)), gAgua = mapa.grades.find((g) => /agua|água|water/i.test(g.nome));
+  for (const gr of mapa.grades) gr.v.fill(0);
+  const ocupado = new Uint8Array(W * H);
+  if (op.trilha && gTerra) { // trilha de um lado ao outro, serpenteando
+    let y = Math.floor(H * (0.3 + rnd() * 0.4));
+    for (let x = 0; x < W; x++) { if (rnd() < 0.3) y = clamp(y + (rnd() < 0.5 ? -1 : 1), 2, H - 4); for (let j = 0; j < 3; j++) { gTerra.v[(y + j) * W + x] = 1; ocupado[(y + j) * W + x] = 1; } }
+  }
+  if (op.lago && gAgua) { // lago: um círculo irregular longe das bordas
+    const cx = Math.floor(W * (0.2 + rnd() * 0.6)), cy = Math.floor(H * (0.2 + rnd() * 0.6)), r = 2 + rnd() * Math.min(W, H) / 7;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot((x - cx) * 0.9, y - cy) + (rnd() - 0.5) * 1.2; if (d < r && !ocupado[y * W + x]) { gAgua.v[y * W + x] = 1; ocupado[y * W + x] = 1; } }
+    // folga de uma célula em volta da água
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (gAgua.v[y * W + x]) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + a, yy = y + b; if (xx >= 0 && yy >= 0 && xx < W && yy < H) ocupado[yy * W + xx] = 1; }
+  }
+  let k = mapa.camadas.find((c) => c.tipo === 'objetos'); if (!k) { k = { nome: 'Objetos', tipo: 'objetos', itens: [] }; mapa.camadas.push(k); }
+  k.itens = [];
+  const por = (grupo, dens, distancia) => {
+    const pecas = bib.pecas.filter((p) => GRUPOS[grupo].test(p.nome) && !/^toco/.test(p.nome)); if (!pecas.length || !dens) return 0;
+    let n = 0;
+    for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) {
+      if (rnd() > dens / 100 * (grupo === 'arvores' ? 0.12 : 0.08)) continue;
+      const p = pecas[Math.floor(rnd() * pecas.length)], larg = Math.max(1, Math.ceil(p.w / T / 2)), alt = 1;
+      let livre = true; for (let j = -distancia; j <= 0 && livre; j++) for (let i = -larg; i <= larg && livre; i++) { const xx = x + i, yy = y + j; if (xx < 0 || yy < 0 || xx >= W || yy >= H || ocupado[yy * W + xx]) livre = false; }
+      if (!livre) continue;
+      for (let j = -distancia; j <= alt - 1; j++) for (let i = -larg; i <= larg; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < W && yy < H) ocupado[yy * W + xx] = 1; }
+      const o = { f: folhaIdx(p.folha), sx: p.x, sy: p.y, w: p.w, h: p.h, ax: p.ax ?? Math.round(p.w / 2), ay: p.ay ?? p.h, x: x * T + T / 2, y: (y + 1) * T - 2, tipo: p.nome };
+      if (grupo === 'flores') o.chao = true;
+      if (p.n > 1) { o.n = p.n; o.fps = 6; }
+      k.itens.push(o); n++;
+    }
+    return n;
+  };
+  const n = por('arvores', op.arvores, 2) + por('arbustos', op.arvores / 2, 1) + por('pedras', op.pedras, 1) + por('flores', op.flores, 0);
+  if (op.colisoes) colisoesAuto(true);
+  ui.sel = null; ui.grupo = []; montarTudo();
+  toast(`Mapa gerado: ${n} objeto(s). Ctrl+Z desfaz; “Gerar” de novo sorteia outro.`);
+}
+$('mpGerar').onclick = () => { if (!mapa) { toast('Abra ou crie um mapa primeiro.'); return; } $('gmSemente').value = Math.floor(Math.random() * 99999); $('modalGerar').hidden = false; };
+$('gmCancelar').onclick = () => { $('modalGerar').hidden = true; };
+$('gmOk').onclick = () => {
+  $('modalGerar').hidden = true;
+  gerarMapa({ semente: +$('gmSemente').value, arvores: +$('gmArvores').value, pedras: +$('gmPedras').value, flores: +$('gmFlores').value, lago: $('gmLago').checked, trilha: $('gmTrilha').checked, colisoes: $('gmColisoes').checked });
+};
+registrar([
+  { id: 'mp.colAuto', grupo: 'Mapas', nome: 'Colisões automáticas (árvores, pedras, prédios)', quando: comMapa, fazer: () => colisoesAuto() },
+  { id: 'mp.gerar', grupo: 'Mapas', nome: 'Gerar mapa…', quando: comMapa, fazer: () => $('mpGerar').click() },
+]);
+
+// --- para "Salvar tudo" e para o rascunho automático
+export function pendenteMapa() { if (!sujo()) return null; const txt = prepararSalvar(); return { caminho, dados: txt, depois: () => depoisDeSalvar(txt) }; }
+export const rascunhoMapa = () => (sujo() ? { caminho, texto: serializar(mapa) } : null);
+export function restaurarMapa(r) { if (!r) return; mapa = preparar(JSON.parse(r.texto)); caminho = r.caminho; salvoTxt = ''; pilha.length = 0; refazer.length = 0; ui.sel = null; ui.grupo = []; for (const f of mapa.folhas) imagem(f); centralizar(); montarTudo(); }

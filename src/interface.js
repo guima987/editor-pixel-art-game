@@ -4,6 +4,7 @@
 import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados } from './util.js';
 import { registrar as registrarComandos, registrarDinamicos } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
+import { escolherArquivo } from './escolherImagem.js';
 
 const TELAS = [
   { id: 'retrato', nome: 'Em pé', w: 390, h: 844 },
@@ -219,7 +220,7 @@ function mexer(props) {
   chaveMexer = `${atual.tela}|${atual.seletor}|${props.estado || ''}|${Object.keys(props).join()}`;
   enviar(telaDe(atual.tela), { tipo: 'mexer', props });
 }
-const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null, anc: null, familia: null, peso: null, espaco: null, contorno: null, sombraTxt: null, estilo: null, anim: null };
+const ORIGINAL = { dx: 0, dy: 0, esc: 1, cor: null, fundo: null, painel: null, texto: null, fonte: null, oculto: null, estados: null, larg: null, alt: null, anc: null, familia: null, peso: null, espaco: null, contorno: null, sombraTxt: null, estilo: null, anim: null, som: null, icone: null };
 function tecla(key, shift, ctrl) {
   const k = key.toLowerCase();
   if (ctrl && k === 'z' && !shift) { desfazer(); return; }
@@ -322,7 +323,11 @@ function mostrarValores() {
   $('ifSombraCor').value = v.sombraTxt?.cor || '#000000'; pôr('ifSombraX', v.sombraTxt?.x ?? ''); pôr('ifSombraY', v.sombraTxt?.y ?? '');
   $('ifApagarNovo').hidden = !/^#ed-[\w-]+$/.test(atual.seletor);
   montarEstilos(); $('ifEstilo').value = v.estilo || '';
-  $('ifAnimAbrir').value = v.anim?.abrir || ''; $('ifAnimToque').value = v.anim?.toque || ''; $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
+  $('ifAnimAbrir').value = v.anim?.abrir || ''; $('ifAnimToque').value = v.anim?.toque || '';
+  $('ifSomClique').textContent = v.som?.clique ? v.som.clique.split('/').pop() : 'nenhum'; $('ifSomPassar').textContent = v.som?.passar ? v.som.passar.split('/').pop() : 'nenhum';
+  $('ifIconeAtual').textContent = v.icone?.src ? v.icone.src.split('/').pop() : 'nenhum';
+  $('ifIconeLado').value = v.icone?.lado || 'antes'; if (document.activeElement !== $('ifIconeTam')) $('ifIconeTam').value = v.icone?.tam || 16;
+  $('ifEditarBordas').hidden = !(visualDoEstado().painel && dados.paineis[visualDoEstado().painel]); $('ifLarg').placeholder = atual.larg || ''; $('ifAlt').placeholder = atual.alt || '';
   $('ifGrupoInfo').textContent = atual.n > 1 ? `${atual.n} escolhidos (Shift+clique põe ou tira): alinhar e mover valem para todos.` : 'Um escolhido: alinha em relação ao bloco de fora. Shift+clique escolhe vários.';
   $('ifDistH').disabled = $('ifDistV').disabled = atual.n < 3;
   $('ifOculto').checked = !!v.oculto;
@@ -508,6 +513,10 @@ function limparPaineis(d) {
     for (const e of Object.values(a.estados || {})) if (e.painel) usados.add(e.painel);
   }
   for (const k of Object.keys(d.paineis || {})) if (!usados.has(k)) delete d.paineis[k];
+  const sons = new Set(), imgs = new Set();
+  for (const a of [...Object.values(d.retrato || {}), ...Object.values(d.paisagem || {}), ...Object.values(d.estilos || {})]) { if (a?.som) Object.values(a.som).forEach((c) => sons.add(c)); if (a?.icone?.src) imgs.add(a.icone.src); }
+  for (const k of Object.keys(d.sons || {})) if (!sons.has(k)) delete d.sons[k];
+  for (const k of Object.keys(d.imagens || {})) if (!imgs.has(k)) delete d.imagens[k];
   return d;
 }
 $('ifSalvar').onclick = async () => {
@@ -516,8 +525,7 @@ $('ifSalvar').onclick = async () => {
   try {
     $('ifSalvar').disabled = true;
     await projeto.fonte.gravar(projeto.interface, JSON.stringify(d, null, 1) + '\n', 'Editor: ajustes da interface');
-    salvos = copia(d); dados = copia(d);
-    if (!projeto.arquivos.some((a) => a.caminho === projeto.interface)) projeto.arquivos.push({ caminho: projeto.interface, tamanho: 0 });
+    interfaceSalva(d);
     toast(`Interface salva em ${projeto.interface}.`);
   } catch (e) { toast('Não deu para salvar: ' + e.message); }
   atualizarConta();
@@ -635,3 +643,106 @@ registrarComandos([
   { id: 'if.versoes', grupo: 'Interface', nome: 'Versões anteriores da interface…', quando: naAba, fazer: () => $('ifVersoes').click() },
   ...['aparecer', 'crescer', 'subir', 'descer', 'deslizar', 'pulo'].map((n) => ({ id: 'if.animA.' + n, grupo: 'Interface', nome: `Animação ao aparecer: ${n}`, quando: comSel, fazer: () => { $('ifAnimAbrir').value = n; $('ifAnimAbrir').onchange(); } })),
 ]);
+
+// ------------------------------------------------------------ sons por elemento (clique e passar o mouse)
+async function escolherSom(qual) {
+  if (!atual) return;
+  const c = await escolherArquivo(qual === 'clique' ? 'Som ao apertar' : 'Som ao passar o mouse', 'som', 'son');
+  if (!c) return;
+  try {
+    const bytes = await projeto.fonte.ler(c), tipo = /\.ogg$/i.test(c) ? 'audio/ogg' : /\.wav$/i.test(c) ? 'audio/wav' : 'audio/mpeg';
+    dados.sons = dados.sons || {}; dados.sons[c] = await dataUrlDeBytes(bytes, tipo);
+    enviarTodas({ tipo: 'dados', dados });
+    mexer({ som: { ...(atual.valores.som || {}), [qual]: c } });
+    new Audio(dados.sons[c]).play().catch(() => {});
+  } catch (e) { toast('Não deu para usar esse som: ' + e.message); }
+}
+$('ifSomCliqueEsc').onclick = () => escolherSom('clique');
+$('ifSomPassarEsc').onclick = () => escolherSom('passar');
+$('ifSomTirar').onclick = () => mexer({ som: null });
+$('ifSomOuvir').onclick = () => { const s = atual?.valores?.som; const c = s?.clique || s?.passar; if (c && dados.sons?.[c]) new Audio(dados.sons[c]).play().catch(() => {}); };
+
+// ------------------------------------------------------------ ícone dentro do elemento (antes ou depois do texto)
+$('ifIconeEsc').onclick = async () => {
+  if (!atual) return;
+  const c = await escolherArquivo('Ícone para o elemento', 'imagem', 'ui/'); if (!c) return;
+  try {
+    const bytes = await projeto.fonte.ler(c), im = await imagemDeBytes(bytes);
+    dados.imagens = dados.imagens || {}; dados.imagens[c] = await dataUrlDeBytes(bytes);
+    enviarTodas({ tipo: 'dados', dados });
+    mexer({ icone: { src: c, lado: $('ifIconeLado').value, tam: Math.min(64, Math.max(8, im.height <= 32 ? im.height * 2 : 24)) } });
+  } catch (e) { toast('Não deu para usar essa imagem: ' + e.message); }
+};
+$('ifIconeLado').onchange = () => { const i = atual?.valores?.icone; if (i) mexer({ icone: { ...i, lado: $('ifIconeLado').value } }); };
+$('ifIconeTam').oninput = () => { const i = atual?.valores?.icone; if (i) mexer({ icone: { ...i, tam: +$('ifIconeTam').value || 16 } }); };
+$('ifIconeTirar').onclick = () => mexer({ icone: null });
+
+// ------------------------------------------------------------ bordas do painel (9-slice): arrastar as linhas de corte
+const c9 = $('b9Cv'), g9 = c9.getContext('2d');
+let b9 = null; // { id, im, corte:[t,r,b,l], arr }
+async function abrirBordas() {
+  const v = atual && visualDoEstado(), id = v && v.painel, p = id && dados.paineis[id];
+  if (!p) return;
+  const im = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = p.src; });
+  b9 = { id, im, corte: [...p.corte], arr: null, antes: [...p.corte] };
+  $('modalBordas').hidden = false; $('b9Nome').textContent = id.split('/').pop();
+  desenharBordas();
+}
+const escala9 = () => Math.max(1, Math.floor(Math.min(300 / b9.im.width, 300 / b9.im.height)));
+function desenharBordas() {
+  const { im, corte } = b9, z = escala9(), W = im.width * z, H = im.height * z;
+  c9.width = W + 20; c9.height = H + 20; g9.imageSmoothingEnabled = false;
+  g9.fillStyle = '#0e0f13'; g9.fillRect(0, 0, c9.width, c9.height); g9.drawImage(im, 10, 10, W, H);
+  const [t, r, b, l] = corte; g9.strokeStyle = '#ff3d9a'; g9.lineWidth = 2; g9.beginPath();
+  g9.moveTo(10, 10 + t * z); g9.lineTo(10 + W, 10 + t * z); g9.moveTo(10, 10 + H - b * z); g9.lineTo(10 + W, 10 + H - b * z);
+  g9.moveTo(10 + l * z, 10); g9.lineTo(10 + l * z, 10 + H); g9.moveTo(10 + W - r * z, 10); g9.lineTo(10 + W - r * z, 10 + H); g9.stroke();
+  for (const [id, v] of [['b9T', t], ['b9R', r], ['b9B', b], ['b9L', l]]) if (document.activeElement !== $(id)) $(id).value = v;
+  const css = `border-style:solid;border-width:${t}px ${r}px ${b}px ${l}px;border-image:url('${b9.im.src}') ${t} ${r} ${b} ${l} fill / ${t}px ${r}px ${b}px ${l}px;image-rendering:pixelated;`;
+  $('b9Previa').innerHTML = [[60, 40], [140, 60], [240, 100]].map(([w, h]) => `<div style="width:${w}px;height:${h}px;box-sizing:border-box;${css}"></div>`).join('');
+}
+c9.addEventListener('pointerdown', (e) => {
+  if (!b9) return; c9.setPointerCapture(e.pointerId);
+  const r = c9.getBoundingClientRect(), x = e.clientX - r.left - 10, y = e.clientY - r.top - 10, z = escala9(), W = b9.im.width * z, H = b9.im.height * z;
+  const d = [['t', Math.abs(y - b9.corte[0] * z)], ['b', Math.abs(y - (H - b9.corte[2] * z))], ['l', Math.abs(x - b9.corte[3] * z)], ['r', Math.abs(x - (W - b9.corte[1] * z))]].sort((a, b) => a[1] - b[1])[0];
+  b9.arr = d[1] < 12 ? d[0] : null;
+});
+c9.addEventListener('pointermove', (e) => {
+  if (!b9?.arr || !(e.buttons & 1)) return;
+  const r = c9.getBoundingClientRect(), z = escala9(), x = (e.clientX - r.left - 10) / z, y = (e.clientY - r.top - 10) / z, { width: w, height: h } = b9.im;
+  const i = { t: 0, r: 1, b: 2, l: 3 }[b9.arr], v = { t: y, b: h - y, l: x, r: w - x }[b9.arr];
+  b9.corte[i] = Math.round(clampN(v, 0, (i % 2 ? w : h) - 1)); desenharBordas();
+});
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+for (const [id, i] of [['b9T', 0], ['b9R', 1], ['b9B', 2], ['b9L', 3]]) $(id).oninput = (e) => { if (b9) { b9.corte[i] = Math.max(0, Math.round(+e.target.value || 0)); desenharBordas(); } };
+$('b9Cancelar').onclick = () => { $('modalBordas').hidden = true; b9 = null; };
+$('b9Ok').onclick = () => {
+  if (!b9) return;
+  registrar('corte:' + b9.id); ultimo.forcar = true;
+  dados.paineis[b9.id].corte = [...b9.corte]; enviarTodas({ tipo: 'dados', dados });
+  $('modalBordas').hidden = true; b9 = null; atualizarConta(); mostrarValores();
+};
+$('ifEditarBordas').onclick = abrirBordas;
+
+// ------------------------------------------------------------ para a aba Textos
+export function textosAtuais() { const o = {}; for (const t of ['retrato', 'paisagem']) for (const [k, a] of Object.entries(dados[t] || {})) if (typeof a.texto === 'string') o[k] = a.texto; return o; }
+export function definirTextos(mudancas) {
+  registrar('textos|' + Date.now()); ultimo.forcar = true;
+  for (const [seletor, texto] of Object.entries(mudancas)) for (const t of ['retrato', 'paisagem']) {
+    dados[t] = dados[t] || {};
+    const a = dados[t][seletor] || { dx: 0, dy: 0, esc: 1 };
+    if (texto === null || texto === '') delete a.texto; else a.texto = texto;
+    dados[t][seletor] = a;
+  }
+  enviarTodas({ tipo: 'dados', dados }); atualizarConta();
+}
+export const salvarInterface = () => $('ifSalvar').onclick();
+registrarComandos([
+  { id: 'if.bordas', grupo: 'Interface', nome: 'Editar as bordas do painel (9-slice)…', quando: () => comSel() && !$('ifEditarBordas').hidden, fazer: abrirBordas },
+  { id: 'if.icone', grupo: 'Interface', nome: 'Pôr um ícone no elemento…', quando: comSel, fazer: () => $('ifIconeEsc').click() },
+  { id: 'if.som', grupo: 'Interface', nome: 'Som ao apertar o elemento…', quando: comSel, fazer: () => escolherSom('clique') },
+]);
+
+function interfaceSalva(d) { salvos = copia(d); dados = copia(d); if (!projeto.arquivos.some((a) => a.caminho === projeto.interface)) projeto.arquivos.push({ caminho: projeto.interface, tamanho: 0 }); atualizarConta(); }
+export function pendenteInterface() { if (!projeto || !sujo()) return null; const d = limparPaineis(copia(dados)); return { caminho: projeto.interface, dados: JSON.stringify(d, null, 1) + '\n', depois: () => interfaceSalva(d) }; }
+export const rascunhoInterface = () => (projeto && sujo() ? JSON.stringify(dados) : null);
+export function restaurarInterface(texto) { if (!texto) return; registrar('rascunho'); ultimo.forcar = true; dados = Object.assign(vazio(), JSON.parse(texto)); enviarTodas({ tipo: 'dados', dados }); atualizarConta(); }

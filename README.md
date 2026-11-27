@@ -21,6 +21,9 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
   - **Telas do jogo**: o jogo pode registrar as telas dele (`window.EDITOR_TELAS`) e o editor abre qualquer uma
     direto no modo editar, sem precisar jogar até ela; elementos escondidos aparecem pela árvore (botão ◌).
   Tudo vai para um arquivo `interface.json`, que a `ponte.js` aplica no jogo publicado.
+- **Textos**: lê todas as telas do jogo e lista os textos para trocar (vira ajuste da interface).
+- **Sons**: ouvir, trocar e baixar os sons; gerar efeitos novos no ElevenLabs com a chave da sua conta.
+- **Arquivos**: renomear, mover, duplicar e apagar, vendo antes onde cada arquivo é usado.
 - **Dados**: abre os `.json` do jogo (nomes, textos, preços, vida…) como formulário e grava de volta.
 - **Mapas**: mapas de ladrilhos em `mapas/*.json`. Camadas de ladrilhos (no chão ou na frente) e de objetos,
   terrenos pintados por célula (água, terra… o jogo desenha do jeito dele), colisões (retângulo e círculo, em
@@ -49,6 +52,10 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
 | Pixel art | , e . | Quadro anterior e próximo (animação) |
 | Mapas | Ctrl+C / Ctrl+V | Carimbo: copiar e colar um pedaço do mapa |
 | Todas | Ctrl+Z / Ctrl+Y, Ctrl+S | Desfazer, refazer, salvar |
+
+| Pixel art | W, Q, N, F | Varinha, laço, pontilhado, degradê |
+| Mapas | K, A | Caminho, zona/porta |
+| Todas | Ctrl+Alt+S | Salvar tudo num commit só |
 
 Todos os atalhos podem ser trocados no botão ⌨ do topo.
 
