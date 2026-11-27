@@ -74,6 +74,15 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .galeria[hidden] { display: none; }
 .gal-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; position: sticky; top: -10px; background: var(--bg); padding: 6px 0; z-index: 1; }
 .gal-cab b { font-size: 16px; }
+.tabela-dif { border-collapse: collapse; width: 100%; font-size: 12px; }
+.tabela-dif td, .tabela-dif th { border: 1px solid var(--borda); padding: 3px 6px; text-align: left; vertical-align: top; word-break: break-word; }
+.lista-recentes { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.rec { border: 1px solid var(--borda); border-radius: 6px; padding: 6px 8px; background: var(--bg); }
+.rec .quando { font-weight: 600; font-size: 12px; }
+.rec .msg { font-size: 11px; color: var(--fraco); margin: 2px 0 4px; word-break: break-word; }
+.rec button.arq { display: block; width: 100%; text-align: left; font-size: 11px; padding: 3px 6px; margin-top: 2px; word-break: break-all; }
+.rec button.arq .st { font-size: 10px; opacity: .75; margin-right: 4px; }
+.rec.robo { opacity: .6; }
 .abas-artes, .cats-artes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .abas-artes button { flex: 0 0 auto; padding: 6px 16px; }
 .abas-artes button.ativo, .cats-artes button.ativo { background: var(--acento); color: #1b1300; border-color: var(--acento); }
@@ -321,7 +330,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="campo"><label for="ghRepo">Repositório</label><input type="text" id="ghRepo" placeholder="meu-jogo" autocomplete="off"></div>
         <div class="campo"><label for="ghRamo">Ramo</label><input type="text" id="ghRamo" placeholder="vazio = o padrão do repositório" autocomplete="off"></div>
         <div class="campo"><label for="ghToken">Token</label><input type="password" id="ghToken" placeholder="só para gravar (github_pat_…)" autocomplete="off"></div>
-        <label class="linha dica"><input type="checkbox" id="ghLembrar"> Lembrar o token neste navegador</label>
+        <label class="linha dica" title="Guarda o dono, o repositório e o token neste navegador: da próxima vez o editor já abre o projeto sozinho."><input type="checkbox" id="ghLembrar" checked> Lembrar e abrir sozinho da próxima vez</label>
         <div class="linha"><button class="primario" id="ghAbrir">Abrir repositório</button></div>
         <span class="dica">Sem token dá para ver e testar (repositório público). Para gravar, crie um token com permissão <b>Contents: Read and write</b> só para o repositório do jogo (o README explica). O token fica apenas no seu navegador.</span>
       </div>
@@ -656,7 +665,11 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 
   <!-- ====================================================== ARQUIVOS -->
   <section class="vista vista-dados" id="vistaArquivos" hidden>
-    <aside class="esq"><div class="grupo"><h3>Arquivos do projeto</h3><input type="text" id="arBusca" placeholder="Buscar arquivo…"><div class="lista-arquivos" id="arLista"></div></div></aside>
+    <aside class="esq"><div class="grupo">
+      <div class="abas-artes" role="tablist" aria-label="O que mostrar"><button id="arModoRecentes" class="ativo" title="As últimas gravações no projeto, da mais nova para a mais velha, com dia e hora. Clique num arquivo para ver o que mudou.">🕘 Últimos salvos</button><button id="arModoTodos" title="Todos os arquivos do projeto, para renomear, mover, duplicar ou apagar">Todos os arquivos</button></div>
+      <div id="arBlocoRecentes"><div class="linha"><button id="arRecarregar" title="Buscar de novo as gravações no GitHub">↻ Atualizar</button><label class="dica" title="Mostra também as gravações feitas pelo GitHub Actions (o jogo gerado de novo)"><input type="checkbox" id="arVerGerados"> mostrar as do robô</label></div><div class="lista-recentes" id="arRecentes"></div></div>
+      <div id="arBlocoTodos" hidden><input type="text" id="arBusca" placeholder="Buscar arquivo…" title="Digite parte do nome ou da pasta"><div class="lista-arquivos" id="arLista"></div></div>
+    </div></aside>
     <div class="dados-centro" id="arDetalhe"></div>
   </section>
 

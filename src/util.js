@@ -52,3 +52,32 @@ function janela(texto, { campo = false, padrao = '', sim = 'OK', perigo = false 
 }
 export const perguntar = (texto, padrao = '') => janela(texto, { campo: true, padrao });
 export const confirmar = (texto, op = {}) => janela(texto, op);
+// Diferenças entre dois valores JSON: [{ caminho: 'retrato.#botao.texto', antes, depois }] (até `max`).
+export function diferencasJson(a, b, max = 200) {
+  const out = [];
+  const ir = (x, y, cam) => {
+    if (out.length >= max) return;
+    if (JSON.stringify(x) === JSON.stringify(y)) return;
+    if (x && y && typeof x === 'object' && typeof y === 'object' && Array.isArray(x) === Array.isArray(y)) {
+      for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) ir(x[k], y[k], cam ? `${cam}.${k}` : k);
+      return;
+    }
+    out.push({ caminho: cam || '(tudo)', antes: x, depois: y });
+  };
+  ir(a, b, '');
+  return out;
+}
+// Janela simples com um título, um texto e um HTML (lista, imagens…); fecha no botão, no Esc ou fora.
+export function janelaInfo(titulo, html, largura = 640) {
+  const fundo = document.createElement('div'); fundo.className = 'modal'; fundo.style.zIndex = 55;
+  fundo.innerHTML = `<div class="caixa" style="width:min(${largura}px,100%);max-height:90vh" role="dialog" aria-modal="true">
+    <div class="cab"><b>${escHtml(titulo)}</b><span style="flex:1"></span><button data-f title="Fechar (Esc)">✕</button></div>
+    <div class="grupo" style="padding:12px;overflow:auto">${html}</div></div>`;
+  const fim = () => { fundo.remove(); document.removeEventListener('keydown', tecla, true); };
+  const tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fim(); } };
+  fundo.querySelector('[data-f]').onclick = fim;
+  fundo.onpointerdown = (e) => { if (e.target === fundo) fim(); };
+  document.addEventListener('keydown', tecla, true); document.body.append(fundo);
+  return { fundo, fechar: fim };
+}
+export const resumoValor = (v) => v === undefined ? '—' : typeof v === 'string' ? `“${v.length > 60 ? v.slice(0, 60) + '…' : v}”` : JSON.stringify(v)?.slice(0, 80);

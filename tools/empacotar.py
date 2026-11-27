@@ -22,7 +22,7 @@ def modulo(nome):
         assert ORDEM.index(u) < ORDEM.index(nome), f'{nome} importa {u}, que vem depois'
     nomes = re.findall(r'^export\s+(?:const|let|function|async\s+function)\s+([\w$]+)', src, re.M)
     for grupo in re.findall(r'^export\s*\{([^}]*)\};?\s*$', src, re.M):
-        nomes += [n.strip() for n in grupo.split(',') if n.strip()]
+        nomes += [re.sub(r'^(\w+)\s+as\s+(\w+)$', r'\2: \1', n.strip()) for n in grupo.split(',') if n.strip()]
     src = re.sub(r'^export\s*\{[^}]*\};?\s*$', '', src, flags=re.M)
     src = re.sub(r'^export\s+', '', src, flags=re.M)
     assert not re.search(r'^\s*import\s', src, re.M), f'import que sobrou em {nome}'

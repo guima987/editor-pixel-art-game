@@ -100,6 +100,19 @@ export function fonteGitHub({ dono, repo, ramo = '', token = '' }) {
       if (!r.ok) throw await erro(r, caminho);
       return new Uint8Array(await r.arrayBuffer());
     },
+    // Últimas gravações do projeto (mais nova primeiro): [{ sha, data, msg }].
+    async recentes(n = 30) {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/commits?sha=${encodeURIComponent(ramo)}&per_page=${n}`, { headers: cab() });
+      if (!r.ok) throw await erro(r, 'Ver as gravações');
+      return (await r.json()).map((c) => ({ sha: c.sha, data: c.commit?.committer?.date || c.commit?.author?.date, msg: c.commit?.message || '' }));
+    },
+    // Arquivos de uma gravação e a gravação de antes: { pai, arquivos: [{ caminho, status }] }.
+    async arquivosDe(sha) {
+      const r = await fetch(`${API}/repos/${dono}/${repo}/commits/${sha}`, { headers: cab() });
+      if (!r.ok) throw await erro(r, 'Ver a gravação');
+      const j = await r.json();
+      return { pai: j.parents?.[0]?.sha || null, arquivos: (j.files || []).map((f) => ({ caminho: f.filename, status: f.status })) };
+    },
     // Último commit que mexeu num arquivo: { sha, data } (para saber quando o jogo foi gerado de novo).
     async ultimoCommit(caminho) {
       const r = await fetch(`${API}/repos/${dono}/${repo}/commits?path=${encodeURIComponent(caminho)}&sha=${encodeURIComponent(ramo)}&per_page=1`, { headers: cab() });

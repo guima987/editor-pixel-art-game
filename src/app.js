@@ -1,10 +1,10 @@
 // Começo do editor: abas, abrir projeto (GitHub ou pasta), configuração (editor.json) e avisos de não salvo.
-import { $, toast, estado, escHtml, confirmar } from './util.js';
+import { $, toast, estado, escHtml, confirmar, diferencasJson, janelaInfo, resumoValor } from './util.js';
 import { fonteGitHub, fontePasta, abrirProjeto } from './fontes.js';
-import { iniciarPixel, definirProjetoPixel, artesNaoSalvas, pendentesPixel, rascunhoPixel, restaurarPixel } from './pixel.js';
+import { iniciarPixel, definirProjetoPixel, artesNaoSalvas, pendentesPixel, rascunhoPixel, restaurarPixel, mostrarMudancasArte } from './pixel.js';
 import { definirProjetoInterface, interfaceNaoSalva, mostrarInterface, pendenteInterface, rascunhoInterface, restaurarInterface } from './interface.js';
-import { definirProjetoDados, dadosNaoSalvos, pendenteDados, rascunhoDados, restaurarDados } from './dados.js';
-import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas, pendenteMapa, rascunhoMapa, restaurarMapa } from './mapas.js';
+import { definirProjetoDados, dadosNaoSalvos, pendenteDados, rascunhoDados, restaurarDados, abrirDados } from './dados.js';
+import { definirProjetoMapas, mapaNaoSalvo, mostrarMapas, pendenteMapa, rascunhoMapa, restaurarMapa, mostrarMudancasMapa } from './mapas.js';
 import { textosNaoSalvos } from './textos.js';
 import './arquivos.js';
 import './sons.js';
@@ -37,6 +37,7 @@ const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', min
 let pub = null; // { base: sha antes, t: timeout, tent }
 function marcarPub(txt, cls) { const b = $('pubEstado'); b.textContent = txt; b.className = 'pub ' + (cls || ''); b.hidden = false; }
 async function aoGravar(caminho) {
+  window.dispatchEvent(new CustomEvent('arquivo-gravado', { detail: { caminho } }));
   const cfg = projeto?.cfg.publicacao, f = projeto?.fonte;
   if (!cfg?.arquivo || f?.tipo !== 'github' || !f.ultimoCommit || caminho === cfg.arquivo || (cfg.ignorar || []).some((p) => (p.endsWith('/') ? caminho.startsWith(p) : caminho === p))) { marcarPub(`Salvo ✓ ${hora()}`, 'ok'); return; }
   if (!pub) { pub = { base: null, tent: 0 }; try { pub.base = (await f.ultimoCommit(cfg.arquivo))?.sha || ''; } catch { pub.base = ''; } }
@@ -82,7 +83,10 @@ async function usarFonte(fonte, lembrar) {
 async function abrirGitHub(dono, repo, ramo, token) {
   if (!dono || !repo) { toast('Preencha o dono e o repositório.'); return; }
   const ok = await usarFonte(fonteGitHub({ dono, repo, ramo, token }), { tipo: 'github', dono, repo, ramo: ramo || '' });
-  if (ok && token && $('ghLembrar').checked) guardar.pôr(`token:${dono}/${repo}`, token);
+  if (ok && $('ghLembrar').checked) {
+    if (token) guardar.pôr(`token:${dono}/${repo}`, token);
+    guardar.pôr('abrirSozinho', { dono, repo, ramo: ramo || '' });
+  }
 }
 $('ghAbrir').onclick = () => {
   let dono = $('ghDono').value.trim(), repo = $('ghRepo').value.trim();
@@ -92,8 +96,10 @@ $('ghAbrir').onclick = () => {
   abrirGitHub(dono, repo, $('ghRamo').value.trim(), $('ghToken').value.trim());
 };
 $('ghLembrar').onchange = (e) => {
-  const dono = $('ghDono').value.trim(), repo = $('ghRepo').value.trim();
-  if (!e.target.checked && dono && repo) { guardar.pôr(`token:${dono}/${repo}`, null); toast('Token esquecido neste navegador.'); }
+  const dono = $('ghDono').value.trim(), repo = $('ghRepo').value.trim(), token = $('ghToken').value.trim();
+  if (!dono || !repo) return;
+  if (!e.target.checked) { guardar.pôr(`token:${dono}/${repo}`, null); guardar.pôr('abrirSozinho', null); toast('Token esquecido neste navegador.'); }
+  else if (token) { guardar.pôr(`token:${dono}/${repo}`, token); toast('Token guardado neste navegador.'); }
 };
 for (const id of ['ghDono', 'ghRepo']) $(id).addEventListener('change', () => {
   const t = guardar.ler(`token:${$('ghDono').value.trim()}/${$('ghRepo').value.trim()}`);
@@ -161,7 +167,18 @@ if (pedido && /^[\w.-]+\/[\w.-]+$/.test(pedido)) {
   $('ghDono').value = dono; $('ghRepo').value = repo; $('ghRamo').value = q.get('ramo') || '';
   const t = guardar.ler(`token:${dono}/${repo}`); if (t) { $('ghToken').value = t; $('ghLembrar').checked = true; }
   abrirGitHub(dono, repo, q.get('ramo') || '', t || '').then(() => abrirAba(q.get('aba') || 'Pixel'));
-} else abrirAba('Projeto');
+} else if (guardar.ler('abrirSozinho')) {
+  // Abre sozinho o último projeto (com o token guardado) e volta para a aba em que estava.
+  const x = guardar.ler('abrirSozinho'), t = guardar.ler(`token:${x.dono}/${x.repo}`) || '', aba = guardar.ler('aba', 'Pixel');
+  $('ghDono').value = x.dono; $('ghRepo').value = x.repo; $('ghRamo').value = x.ramo || ''; $('ghToken').value = t;
+  abrirAba('Projeto');
+  abrirGitHub(x.dono, x.repo, x.ramo || '', t).then(() => abrirAba(ABAS[aba] ? aba : 'Pixel'));
+} else {
+  // Sem nada guardado: já deixa preenchido o último projeto aberto.
+  const x = guardar.ler('recentes', [])[0];
+  if (x) { $('ghDono').value = x.dono; $('ghRepo').value = x.repo; $('ghRamo').value = x.ramo || ''; const t = guardar.ler(`token:${x.dono}/${x.repo}`); if (t) $('ghToken').value = t; }
+  abrirAba('Projeto');
+}
 
 
 // ------------------------------------------------------------ salvar tudo: artes, mapa, interface e dados num commit só
@@ -212,3 +229,40 @@ async function oferecerRascunho() {
   await restaurarPixel(r.pixel); restaurarMapa(r.mapa); restaurarInterface(r.interface); restaurarDados(r.dados);
   toast('Rascunho recuperado. Confira e salve (Ctrl+Alt+S salva tudo).');
 }
+
+
+// ------------------------------------------------------------ abrir uma mudança (aba Arquivos → Últimos salvos)
+// Abre o arquivo na aba dele e mostra o que mudou naquela gravação.
+window.addEventListener('abrir-mudanca', async (e) => {
+  if (!projeto) return;
+  const { caminho: c, sha, pai, status, quando } = e.detail, f = projeto.fonte;
+  const ler = async (ref) => { if (!ref) return null; try { return await f.lerEm(c, ref); } catch { return null; } };
+  toast(`Abrindo ${c}…`);
+  const [antes, depois] = await Promise.all([status === 'added' ? null : ler(pai), ler(sha)]);
+  const txt = (b) => (b ? new TextDecoder().decode(b) : null);
+  const naPasta = (lista) => lista.some((p) => c.startsWith(p));
+  if (/\.png$/i.test(c)) { abrirAba('Pixel'); await mostrarMudancasArte(c, antes, depois); return; }
+  if (/\.json$/i.test(c) && naPasta(projeto.mapas)) { abrirAba('Mapas'); await mostrarMudancasMapa(c, txt(antes), txt(depois)); return; }
+  if (/\.(mp3|ogg|wav)$/i.test(c)) {
+    abrirAba('Sons');
+    const url = (b) => (b ? URL.createObjectURL(new Blob([b])) : '');
+    janelaInfo(`Som: ${c.split('/').pop()} (${quando})`, `${antes ? `<p class="dica">Antes</p><audio controls src="${url(antes)}"></audio>` : '<p class="dica">Som novo nesta gravação.</p>'}<p class="dica">Depois</p><audio controls src="${url(depois)}"></audio>`);
+    return;
+  }
+  let linhas = '', aba = null;
+  if (/\.json$/i.test(c)) {
+    let a = null, b = null; try { a = antes ? JSON.parse(txt(antes)) : {}; b = JSON.parse(txt(depois)); } catch { /* não é JSON válido */ }
+    if (b) {
+      const dif = diferencasJson(a, b);
+      linhas = dif.length ? `<table class="tabela-dif"><tr><th>Onde</th><th>Antes</th><th>Depois</th></tr>${dif.map((d) => `<tr><td><code>${escHtml(d.caminho)}</code></td><td>${escHtml(resumoValor(d.antes))}</td><td>${escHtml(resumoValor(d.depois))}</td></tr>`).join('')}</table>` : '<p class="dica">Nada mudou.</p>';
+    }
+    if (c === projeto.interface) aba = 'Interface'; else if (naPasta(projeto.dados)) aba = 'Dados';
+  }
+  if (!linhas) { // texto: linhas que entraram e saíram
+    const la = (txt(antes) || '').split('\n'), lb = (txt(depois) || '').split('\n'), sa = new Set(la), sb = new Set(lb);
+    const dif = [...la.filter((l) => !sb.has(l)).map((l) => `<div style="color:#e5534b">− ${escHtml(l.slice(0, 200))}</div>`), ...lb.filter((l) => !sa.has(l)).map((l) => `<div style="color:#57ab5a">+ ${escHtml(l.slice(0, 200))}</div>`)];
+    linhas = `<pre style="white-space:pre-wrap;font-size:11px">${dif.slice(0, 300).join('') || 'Nada mudou.'}</pre>`;
+  }
+  const j = janelaInfo(`O que mudou em ${c} (${quando})`, linhas + (aba ? `<div class="linha" style="margin-top:10px"><button class="primario" data-ir>Abrir na aba ${aba}</button></div>` : ''), 820);
+  if (aba) j.fundo.querySelector('[data-ir]').onclick = () => { j.fechar(); abrirAba(aba); if (aba === 'Dados') abrirDados(c); };
+});

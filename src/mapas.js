@@ -303,6 +303,7 @@ function quadro() {
     if (a.caixa) { g.fillRect(r_.x, r_.y, r_.w, r_.h); g.strokeRect(r_.x, r_.y, r_.w, r_.h); }
     else { g.fillRect(r_.x0 * T, r_.y0 * T, (r_.x1 - r_.x0 + 1) * T, (r_.y1 - r_.y0 + 1) * T); g.strokeRect(r_.x0 * T, r_.y0 * T, (r_.x1 - r_.x0 + 1) * T, (r_.y1 - r_.y0 + 1) * T); }
   }
+  desenharDestaques();
   // Prévia da ferramenta
   const { wx, wy } = ui.mouse;
   if (ui.colando && ui.clip && ui.mouse.dentro) desenharClip(Math.floor(wx / T), Math.floor(wy / T));
@@ -909,7 +910,20 @@ function mostrarPincel() {
 // ------------------------------------------------------------ geral
 function montarLista() {
   const sel = $('mpLista'), lista = arquivosMapas();
-  sel.innerHTML = `<option value="">${lista.length ? '(escolha um mapa)' : '(nenhum mapa ainda)'}</option>` + lista.map((c) => `<option ${c === caminho ? 'selected' : ''}>${escHtml(c)}</option>`).join('');
+  // Agrupados pelo nome sem o número (campos1, campos2… → “campos”), em ordem de número; o editor.json pode dar
+  // nomes aos grupos: "gruposMapas": { "campos": "Campos do Portão" }.
+  const nomes = projeto?.cfg?.gruposMapas || {}, grupos = new Map();
+  for (const c of lista) {
+    const base = c.split('/').pop().replace(/\.json$/i, ''), m = base.match(/^(.*?)[-_ ]?(\d+)$/);
+    const g = m ? m[1] : base;
+    if (!grupos.has(g)) grupos.set(g, []);
+    grupos.get(g).push({ c, n: m ? +m[2] : 0, rot: m ? `${nomes[g] || g} ${m[2]}` : nomes[g] || base });
+  }
+  const ordem = Object.keys(nomes);
+  const gs = [...grupos.keys()].sort((a, b) => ((ordem.indexOf(a) + 1 || 999) - (ordem.indexOf(b) + 1 || 999)) || a.localeCompare(b, 'pt'));
+  const op = (x) => `<option value="${escHtml(x.c)}" title="${escHtml(x.c)}" ${x.c === caminho ? 'selected' : ''}>${escHtml(x.rot)}</option>`;
+  sel.innerHTML = `<option value="">${lista.length ? `(escolha um mapa — ${lista.length} no projeto)` : '(nenhum mapa ainda)'}</option>` +
+    gs.map((g) => { const it = grupos.get(g).sort((a, b) => a.n - b.n); return it.length > 1 ? `<optgroup label="${escHtml(nomes[g] || g)}">${it.map(op).join('')}</optgroup>` : op(it[0]); }).join('');
   if (caminho && !lista.includes(caminho)) sel.insertAdjacentHTML('beforeend', `<option selected>${escHtml(caminho)} (novo)</option>`);
 }
 function atualizarInfo() {
@@ -1236,6 +1250,59 @@ registrar([
 ]);
 
 // --- para "Salvar tudo" e para o rascunho automático
+// ------------------------------------------------------------ o que mudou numa gravação (aba Arquivos → Últimos salvos)
+let destaques = null; // { novos: [caixa], tirados: [caixa], ate }
+export async function mostrarMudancasMapa(c, antesTxt, depoisTxt) {
+  if (caminho !== c || sujo()) await abrir(c);
+  if (caminho !== c || !mapa) return;
+  if (!antesTxt) { toast('Este mapa é novo nesta gravação (não tem versão de antes).'); return; }
+  let antes, dep; try { antes = preparar(JSON.parse(antesTxt)); dep = depoisTxt ? preparar(JSON.parse(depoisTxt)) : mapa; } catch { return; }
+  const T = mapa.ladrilho, novos = [], tirados = [], partes = [];
+  const chaveObj = (m, o) => [m.folhas[o.f], o.sx, o.sy, o.w, o.h, o.x, o.y, o.fh ? 1 : 0, o.fv ? 1 : 0, o.rot || 0, o.tipo || ''].join('|');
+  const comparar = (la, lb, chave, caixa, nome) => {
+    const ka = new Map(la.map((x) => [chave(x), x])), kb = new Map(lb.map((x) => [chave(x), x]));
+    let n = 0, t = 0;
+    for (const [k, x] of kb) if (!ka.has(k)) { novos.push(caixa(x)); n++; }
+    for (const [k, x] of ka) if (!kb.has(k)) { tirados.push(caixa(x)); t++; }
+    if (n || t) partes.push(`${nome}: ${n ? `${n} novo(s)` : ''}${n && t ? ', ' : ''}${t ? `${t} tirado(s) ou mudado(s)` : ''}`);
+  };
+  const todos = (m, tipo) => m.camadas.filter((k) => k.tipo === tipo).flatMap((k) => k.itens.map((it) => ({ k: k.nome, it })));
+  comparar(todos(antes, 'objetos').map((x) => ({ ...x, m: antes })), todos(dep, 'objetos').map((x) => ({ ...x, m: dep })), (x) => x.k + '|' + chaveObj(x.m, x.it), (x) => caixaObj(x.it), 'Objetos');
+  comparar(todos(antes, 'ladrilhos').map((x) => ({ ...x, m: antes })), todos(dep, 'ladrilhos').map((x) => ({ ...x, m: dep })),
+    (x) => [x.k, x.it[0], x.it[1], x.m.folhas[x.it[2]], x.it[3], x.it[4], x.it[5] || 0].join('|'), (x) => ({ x: x.it[0] * T, y: x.it[1] * T, w: T, h: T }), 'Ladrilhos');
+  comparar(antes.marcadores || [], dep.marcadores || [], (m) => [m.tipo, m.x, m.y].join('|'), (m) => ({ x: m.x - 8, y: m.y - 8, w: 16, h: 16 }), 'Marcadores');
+  comparar(antes.colisoes || [], dep.colisoes || [], (c) => JSON.stringify(c), (c) => (c.t === 'c' ? { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 } : c), 'Colisões');
+  const n = dep.largura * dep.altura;
+  for (const gr of dep.grades || []) {
+    const ga = (antes.grades || []).find((x) => x.nome === gr.nome);
+    const va = unrle(ga?.dados, n), vb = unrle(gr.dados, n); let k = 0;
+    for (let i = 0; i < n; i++) if (va[i] !== vb[i]) { (vb[i] ? novos : tirados).push({ x: (i % dep.largura) * T, y: Math.floor(i / dep.largura) * T, w: T, h: T }); k++; }
+    if (k) partes.push(`Terreno “${gr.nome}”: ${k} célula(s)`);
+  }
+  if (JSON.stringify(antes.props || {}) !== JSON.stringify(dep.props || {})) partes.push('Propriedades do mapa');
+  if (antes.largura !== dep.largura || antes.altura !== dep.altura) partes.push(`Tamanho: ${antes.largura}×${antes.altura} → ${dep.largura}×${dep.altura}`);
+  destaques = { novos, tirados, ate: performance.now() + 20000 };
+  const tudo = [...novos, ...tirados];
+  if (tudo.length) { // mostra a região que mudou
+    const x0 = Math.min(...tudo.map((b) => b.x)), y0 = Math.min(...tudo.map((b) => b.y)), x1 = Math.max(...tudo.map((b) => b.x + b.w)), y1 = Math.max(...tudo.map((b) => b.y + b.h));
+    const r = cv.getBoundingClientRect();
+    cam.z = Math.max(0.5, Math.min(6, Math.min((r.width - 80) / Math.max(48, x1 - x0), (r.height - 80) / Math.max(48, y1 - y0))));
+    cam.x = (x0 + x1) / 2 - r.width / 2 / cam.z; cam.y = (y0 + y1) / 2 - r.height / 2 / cam.z;
+  }
+  toast(partes.length ? `O que mudou: ${partes.join(' · ')}. Em amarelo o que entrou, em vermelho o que saiu.` : 'Nada mudou no desenho do mapa nesta gravação.');
+}
+function desenharDestaques() {
+  if (!destaques) return;
+  const resta = destaques.ate - performance.now();
+  if (resta <= 0) { destaques = null; return; }
+  const pulso = 0.55 + 0.45 * Math.sin(performance.now() / 180);
+  g.lineWidth = 2 / cam.z;
+  for (const [lista, cor] of [[destaques.tirados, '229,83,75'], [destaques.novos, '255,225,77']]) {
+    g.fillStyle = `rgba(${cor},${0.22 * pulso})`; g.strokeStyle = `rgba(${cor},${pulso})`;
+    for (const b of lista) { g.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4); g.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4); }
+  }
+}
+
 export function pendenteMapa() { if (!sujo()) return null; const txt = prepararSalvar(); return { caminho, dados: txt, depois: () => depoisDeSalvar(txt) }; }
 export const rascunhoMapa = () => (sujo() ? { caminho, texto: serializar(mapa) } : null);
 export function restaurarMapa(r) { if (!r) return; mapa = preparar(JSON.parse(r.texto)); caminho = r.caminho; salvoTxt = ''; pilha.length = 0; refazer.length = 0; ui.sel = null; ui.grupo = []; for (const f of mapa.folhas) imagem(f); centralizar(); montarTudo(); }

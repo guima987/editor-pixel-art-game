@@ -1,7 +1,7 @@
 // Editor de pixel art: abas com várias artes, lápis, pincel, borracha, linhas e formas, balde, trocar cor,
 // conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar tela e redimensionar, copiar e colar entre
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
-import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto, perguntar, confirmar } from './util.js';
+import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto, perguntar, confirmar, janelaInfo } from './util.js';
 import { ligarPrevia, abrirPrevia } from './previa.js';
 import { registrar } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
@@ -1495,4 +1495,31 @@ export async function restaurarPixel(lista) {
     px.docs.push(d); px.ativo = d.id;
   }
   if (px.docs.length) { montarDocs(); const d = docAtivo(); if (d) centralizarDoc(d); atualizarPaleta(); montarCamadasPx(); montarAnim(); }
+}
+
+// O que mudou numa arte numa gravação (aba Arquivos → Últimos salvos): abre a arte e mostra antes e depois,
+// com os pixels mudados marcados.
+export async function mostrarMudancasArte(c, antes, depois) {
+  await abrirArte(c);
+  const [ia, ib] = await Promise.all([antes ? imagemDeBytes(antes).catch(() => null) : null, depois ? imagemDeBytes(depois).catch(() => null) : null]);
+  if (!ib) return;
+  const W = Math.max(ib.width, ia?.width || 0), H = Math.max(ib.height, ia?.height || 0);
+  const z = Math.max(1, Math.min(12, Math.floor(Math.min(300 / W, 300 / H))));
+  const pegar = (im) => { const [cv_, gg] = canvasDe(W, H); if (im) gg.drawImage(im, 0, 0); return gg.getImageData(0, 0, W, H).data; };
+  const a = pegar(ia), b = pegar(ib);
+  const [marca, gm] = canvasDe(W * z, H * z); let n = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+  gm.drawImage(ib, 0, 0, ib.width * z, ib.height * z);
+  gm.fillStyle = 'rgba(255,60,200,0.55)';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) { n++; gm.fillRect(x * z, y * z, z, z); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  }
+  if (n) { gm.strokeStyle = '#ff3cc8'; gm.lineWidth = 2; gm.strokeRect(x0 * z - 2, y0 * z - 2, (x1 - x0 + 1) * z + 4, (y1 - y0 + 1) * z + 4); }
+  const [ca, ga] = canvasDe(W * z, H * z); if (ia) ga.drawImage(ia, 0, 0, ia.width * z, ia.height * z);
+  const estilo = 'image-rendering:pixelated;background:repeating-conic-gradient(#2b3040 0 25%,#232733 0 50%) 0 0/16px 16px;border:1px solid var(--borda);max-width:100%';
+  const j = janelaInfo(`O que mudou em ${c.split('/').pop()}`, `<p class="dica" style="margin:0 0 8px">${!ia ? 'Arte nova nesta gravação.' : n ? `${n} pixel(s) mudaram (em rosa), na região ${x0},${y0} até ${x1},${y1}.` : 'Nenhum pixel mudou.'}${ia && (ia.width !== ib.width || ia.height !== ib.height) ? ` Tamanho: ${ia.width}×${ia.height} → ${ib.width}×${ib.height}.` : ''}</p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><figure style="margin:0"><figcaption class="dica">Antes</figcaption><div data-a></div></figure><figure style="margin:0"><figcaption class="dica">Depois (mudanças em rosa)</figcaption><div data-b></div></figure></div>
+    <p class="dica">A arte já está aberta para editar (na versão mais nova).</p>`, 760);
+  ca.style.cssText = estilo; marca.style.cssText = estilo;
+  j.fundo.querySelector('[data-a]').append(ca); j.fundo.querySelector('[data-b]').append(marca);
 }

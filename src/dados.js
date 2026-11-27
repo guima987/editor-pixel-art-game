@@ -102,3 +102,4 @@ export function definirProjetoDados(p) {
 export function pendenteDados() { if (!mudou()) return null; const a = aberto, txt = JSON.stringify(a.obj, null, 2) + '\n'; return { caminho: a.caminho, dados: txt, depois: () => { a.original = JSON.stringify(a.obj); atualizarBotao(); } }; }
 export const rascunhoDados = () => (mudou() ? { caminho: aberto.caminho, texto: JSON.stringify(aberto.obj) } : null);
 export function restaurarDados(r) { if (!r) return; aberto = { caminho: r.caminho, obj: JSON.parse(r.texto), original: '' }; montarArvore(); montarLista(); atualizarBotao(); }
+export { abrir as abrirDados };

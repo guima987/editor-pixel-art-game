@@ -4,7 +4,63 @@ import { registrar } from './comandos.js';
 
 let projeto = null, atual = '';
 const textos = new Map(); // caminho -> texto (cache para a busca de onde é usado)
-window.addEventListener('projeto-pixel', (e) => { projeto = e.detail; atual = ''; textos.clear(); montarLista(); mostrar(); });
+window.addEventListener('projeto-pixel', (e) => { projeto = e.detail; atual = ''; textos.clear(); montarLista(); mostrar(); gravacoes = null; if (modo === 'recentes') montarRecentes(); });
+
+// ------------------------------------------------------------ últimos salvos (gravações no GitHub)
+let modo = 'recentes', gravacoes = null;
+const detalhes = new Map(); // sha -> Promise<{ pai, arquivos }>
+const robo = (msg) => /^Gerar dist\//.test(msg) || /\[bot\]|github-actions/i.test(msg);
+function trocarModo(m) {
+  modo = m; $('arModoRecentes').classList.toggle('ativo', m === 'recentes'); $('arModoTodos').classList.toggle('ativo', m === 'todos');
+  $('arBlocoRecentes').hidden = m !== 'recentes'; $('arBlocoTodos').hidden = m !== 'todos';
+  if (m === 'recentes') montarRecentes(); else montarLista();
+  mostrar();
+}
+$('arModoRecentes').onclick = () => trocarModo('recentes');
+$('arModoTodos').onclick = () => trocarModo('todos');
+$('arRecarregar').onclick = () => { gravacoes = null; detalhes.clear(); montarRecentes(); };
+$('arVerGerados').onchange = () => montarRecentes();
+const dataBr = (d) => { const x = new Date(d); return `${x.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} às ${x.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
+const ROTULO = { added: 'novo', removed: 'apagado', modified: 'mudou', renamed: 'renomeado' };
+async function montarRecentes() {
+  const box = $('arRecentes');
+  if (!projeto) { box.innerHTML = '<p class="dica">Abra um projeto.</p>'; return; }
+  if (!projeto.fonte.recentes) { box.innerHTML = '<p class="dica">O histórico só existe quando o projeto é aberto pelo GitHub.</p>'; return; }
+  if (!gravacoes) {
+    box.innerHTML = '<p class="dica">Buscando as gravações…</p>';
+    try { gravacoes = await projeto.fonte.recentes(40); } catch (e) { box.innerHTML = `<p class="dica">Não deu para buscar: ${escHtml(e.message)}</p>`; return; }
+  }
+  const verRobo = $('arVerGerados').checked;
+  const lista = gravacoes.filter((g) => verRobo || !robo(g.msg));
+  box.innerHTML = lista.length ? '' : '<p class="dica">Nenhuma gravação ainda.</p>';
+  for (const gv of lista) {
+    const d = document.createElement('div'); d.className = 'rec' + (robo(gv.msg) ? ' robo' : '');
+    d.innerHTML = `<div class="quando">${escHtml(dataBr(gv.data))}</div><div class="msg">${escHtml(gv.msg.split('\n')[0])}</div><div class="arqs"><span class="dica">…</span></div>`;
+    box.append(d);
+    if (!detalhes.has(gv.sha)) detalhes.set(gv.sha, projeto.fonte.arquivosDe(gv.sha));
+    detalhes.get(gv.sha).then((det) => {
+      const arqs = d.querySelector('.arqs'); arqs.innerHTML = '';
+      const mostrarAte = (n) => { [...arqs.querySelectorAll('button.arq')].forEach((b, i) => { b.hidden = i >= n; }); };
+      for (const a of det.arquivos) {
+        const b = document.createElement('button'); b.className = 'arq';
+        b.innerHTML = `<span class="st">${escHtml(ROTULO[a.status] || a.status)}</span>${escHtml(a.caminho)}`;
+        b.title = a.status === 'removed' ? 'Este arquivo foi apagado nesta gravação' : `Abrir ${a.caminho} no editor e mostrar o que mudou nesta gravação`;
+        b.disabled = a.status === 'removed';
+        b.onclick = () => window.dispatchEvent(new CustomEvent('abrir-mudanca', { detail: { caminho: a.caminho, sha: gv.sha, pai: det.pai, status: a.status, quando: dataBr(gv.data) } }));
+        arqs.append(b);
+      }
+      if (!det.arquivos.length) arqs.innerHTML = '<span class="dica">(sem arquivos)</span>';
+      if (det.arquivos.length > 8) {
+        mostrarAte(8);
+        const mais = document.createElement('button'); mais.className = 'arq'; mais.textContent = `… ver mais ${det.arquivos.length - 8} arquivo(s)`; mais.title = 'Mostrar todos os arquivos desta gravação';
+        mais.onclick = () => { mostrarAte(Infinity); mais.remove(); }; arqs.append(mais);
+      }
+    }).catch(() => { d.querySelector('.arqs').innerHTML = '<span class="dica">não deu para ver os arquivos</span>'; });
+  }
+}
+// Uma gravação feita agora pelo editor entra no topo da lista.
+window.addEventListener('arquivo-gravado', () => { gravacoes = null; if (modo === 'recentes' && !$('vistaArquivos').hidden) setTimeout(montarRecentes, 1500); });
+
 
 function montarLista() {
   const box = $('arLista'); if (!projeto) { box.innerHTML = '<p class="dica">Abra um projeto.</p>'; return; }
@@ -16,7 +72,7 @@ $('arBusca').oninput = montarLista;
 $('arLista').onclick = (e) => { const b = e.target.closest('button[data-c]'); if (b) { atual = b.dataset.c; montarLista(); mostrar(); } };
 async function mostrar() {
   const box = $('arDetalhe');
-  if (!atual) { box.innerHTML = '<p class="vazio">Escolha um arquivo à esquerda.</p>'; return; }
+  if (!atual) { box.innerHTML = modo === 'recentes' ? '<p class="vazio">Aqui ficam as últimas gravações do projeto, da mais nova para a mais velha.<br>Clique num arquivo da lista para abrir ele na aba certa (pixel art, mapa, interface, dados, som) e ver o que mudou.</p>' : '<p class="vazio">Escolha um arquivo à esquerda.</p>'; return; }
   const info = projeto.arquivos.find((a) => a.caminho === atual);
   box.innerHTML = `<h2 style="margin:0 0 6px;font-size:15px;word-break:break-all">${escHtml(atual)}</h2><p class="dica">${info?.tamanho ? `${(info.tamanho / 1024).toFixed(1)} KB` : ''}</p>
     <div id="arPrevia" class="ar-previa"></div>
