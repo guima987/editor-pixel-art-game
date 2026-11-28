@@ -144,9 +144,20 @@ function voltar(de, para) {
 }
 
 // ------------------------------------------------------------ câmera e coordenadas
+// Câmera: com a aba escondida a tela não tem tamanho; o pedido fica guardado e é feito quando ela aparecer.
+let camPendente = null;
+function focar(x0, y0, x1, y1) {
+  const r = cv.getBoundingClientRect();
+  if (!r.width) { camPendente = [x0, y0, x1, y1]; return; }
+  camPendente = null;
+  cam.z = Math.max(0.5, Math.min(6, Math.min((r.width - 80) / Math.max(48, x1 - x0), (r.height - 80) / Math.max(48, y1 - y0))));
+  cam.x = (x0 + x1) / 2 - r.width / 2 / cam.z; cam.y = (y0 + y1) / 2 - r.height / 2 / cam.z;
+}
 function centralizar() {
   if (!mapa) return;
   const W = mapa.largura * mapa.ladrilho, H = mapa.altura * mapa.ladrilho, r = cv.getBoundingClientRect();
+  if (!r.width) { camPendente = 'centro'; return; }
+  camPendente = null;
   cam.z = Math.max(0.25, Math.min(8, Math.floor(Math.min((r.width - 40) / W, (r.height - 40) / H) * 4) / 4 || 1));
   cam.x = W / 2 - r.width / 2 / cam.z; cam.y = H / 2 - r.height / 2 / cam.z;
 }
@@ -273,6 +284,7 @@ function quadro() {
   if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0e0f13'; g.fillRect(0, 0, cv.width, cv.height);
   if (!mapa) return;
+  if (camPendente && r.width) { const p = camPendente; camPendente = null; if (p === 'centro') centralizar(); else focar(...p); }
   const T = mapa.ladrilho, W = mapa.largura * T, H = mapa.altura * T;
   g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, -cam.x * cam.z * dpr, -cam.y * cam.z * dpr);
   g.imageSmoothingEnabled = false;
@@ -934,7 +946,7 @@ function atualizarInfo() {
 }
 function montarTudo() { montarLista(); montarFerramentas(); montarOpcoes(); montarCamadas(); montarPropsMapa(); montarSel(); atualizarInfo(); }
 setInterval(() => { if (!$('vistaMapas').hidden) atualizarInfo(); }, 1000);
-export const mostrarMapas = () => { if (mapa && !$('mpCv').dataset.visto) { $('mpCv').dataset.visto = '1'; centralizar(); } };
+export const mostrarMapas = () => {};
 
 export async function definirProjetoMapas(p) {
   projeto = p; mapa = null; caminho = ''; salvoTxt = ''; imgs.clear(); prontas.clear(); ui.pincel = null; fl.c = '';
@@ -1291,9 +1303,7 @@ export async function mostrarMudancasMapa(c, antesTxt, depoisTxt) {
   const tudo = [...novos, ...tirados];
   if (tudo.length) { // mostra a região que mudou
     const x0 = Math.min(...tudo.map((b) => b.x)), y0 = Math.min(...tudo.map((b) => b.y)), x1 = Math.max(...tudo.map((b) => b.x + b.w)), y1 = Math.max(...tudo.map((b) => b.y + b.h));
-    const r = cv.getBoundingClientRect();
-    cam.z = Math.max(0.5, Math.min(6, Math.min((r.width - 80) / Math.max(48, x1 - x0), (r.height - 80) / Math.max(48, y1 - y0))));
-    cam.x = (x0 + x1) / 2 - r.width / 2 / cam.z; cam.y = (y0 + y1) / 2 - r.height / 2 / cam.z;
+    focar(x0, y0, x1, y1);
   }
   toast(partes.length ? `O que mudou: ${partes.join(' · ')}. Em amarelo o que entrou, em vermelho o que saiu.` : 'Nada mudou no desenho do mapa nesta gravação.');
 }
