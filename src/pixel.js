@@ -772,6 +772,59 @@ function primeiroDesenho(im) {
   }
   recortes.set(im, r); return r;
 }
+// Quadros de uma folha de sprites (para a galeria tocar a animação ao passar o mouse): acha o tamanho do quadro
+// pela distância entre os desenhos da primeira linha e pega os quadros seguidos dessa linha. null se não parece folha.
+const quadrosFolha = new WeakMap();
+function quadrosDaFolha(im) {
+  if (quadrosFolha.has(im)) return quadrosFolha.get(im);
+  let res = null;
+  const W = im.width, H = im.height;
+  if (W * H <= 4e6 && W >= 32) {
+    const [, g] = canvasDe(W, H); g.drawImage(im, 0, 0);
+    const px = g.getImageData(0, 0, W, H).data, cheio = (x, y) => px[(y * W + x) * 4 + 3] > 8;
+    let y0 = 0; while (y0 < H && ![...Array(W).keys()].some((x) => cheio(x, y0))) y0++;
+    let y1 = y0; while (y1 < H && [...Array(W).keys()].some((x) => cheio(x, y1))) y1++;
+    const segs = []; let dentro = false;
+    for (let x = 0; x <= W; x++) {
+      let oc = false; if (x < W) for (let y = y0; y < y1 && !oc; y++) oc = cheio(x, y);
+      if (oc && !dentro) segs.push(x); dentro = oc;
+    }
+    if (segs.length >= 2) {
+      const passo = segs[1] - segs[0];
+      const S = [16, 24, 32, 48, 64, 80, 96, 128, 192].filter((c) => W % c === 0).sort((a, b) => Math.abs(a - passo) - Math.abs(b - passo))[0];
+      if (S && Math.abs(S - passo) <= S * 0.3 && W / S >= 2) {
+        const sy = Math.floor(y0 / S) * S, h = Math.min(S, H - sy), tem = (cx) => { for (let y = sy; y < sy + h; y++) for (let x = cx; x < cx + S; x++) if (cheio(x, y)) return true; return false; };
+        const quadros = []; let i = 0;
+        while (i * S < W && !tem(i * S)) i++;
+        for (; i * S < W && tem(i * S); i++) quadros.push(i * S);
+        if (quadros.length >= 2) {
+          let ux0 = S, uy0 = h, ux1 = 0, uy1 = 0; // caixa que cabe o desenho de todos os quadros
+          for (const qx of quadros) for (let y = 0; y < h; y++) for (let x = 0; x < S; x++) if (cheio(qx + x, sy + y)) { ux0 = Math.min(ux0, x); uy0 = Math.min(uy0, y); ux1 = Math.max(ux1, x + 1); uy1 = Math.max(uy1, y + 1); }
+          res = quadros.map((qx) => [qx + ux0, sy + uy0, ux1 - ux0, uy1 - uy0]);
+        }
+      }
+    }
+  }
+  quadrosFolha.set(im, res); return res;
+}
+let tocandoGaleria = null;
+function tocarNaGaleria(el) {
+  pararGaleria();
+  const p = miniaturas.get(el.dataset.caminho); if (!p) return;
+  p.then((im) => {
+    if (!el.matches(':hover')) return;
+    const q = quadrosDaFolha(im); if (!q) return;
+    const c = el.querySelector('canvas'), g = c.getContext('2d'); let i = 0;
+    const passo = () => { const [x, y, w, h] = q[i++ % q.length]; g.clearRect(0, 0, c.width, c.height); g.drawImage(miniatura(im, x, y, w, h, c.width), 0, 0); };
+    passo(); tocandoGaleria = { el, im, t: setInterval(passo, 125) };
+  }).catch(() => {});
+}
+function pararGaleria() {
+  if (!tocandoGaleria) return;
+  const { el, im, t } = tocandoGaleria; clearInterval(t); tocandoGaleria = null;
+  const c = el.querySelector('canvas'), g = c.getContext('2d'), [x, y, w, h] = primeiroDesenho(im);
+  g.clearRect(0, 0, c.width, c.height); g.drawImage(miniatura(im, x, y, w, h, c.width), 0, 0);
+}
 const vigia = new IntersectionObserver((itens) => {
   for (const it of itens) {
     if (!it.isIntersecting) continue;
@@ -840,6 +893,7 @@ function montarListaArtes() {
     const [c] = canvasDe(lado, lado); d.append(c);
     const s = document.createElement('span'); s.textContent = a.caminho.split('/').pop().replace(/\.png$/i, ''); d.append(s);
     d.onclick = () => abrirArte(a.caminho);
+    d.onpointerenter = () => tocarNaGaleria(d); d.onpointerleave = () => { if (tocandoGaleria?.el === d) pararGaleria(); };
     grade.append(d); vigia.observe(d);
   }
   if (mostrar.length > 1500) grade.insertAdjacentHTML('beforeend', `<p class="dica">E mais ${mostrar.length - 1500}… use a busca ou uma categoria.</p>`);
