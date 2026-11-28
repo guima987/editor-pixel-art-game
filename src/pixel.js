@@ -4,6 +4,7 @@
 import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto, perguntar, confirmar, janelaInfo } from './util.js';
 import { ligarPrevia, abrirPrevia } from './previa.js';
 import { DICAS_PIXEL } from './dicas.js';
+import { abrirUsarNoJogo } from './usarNoJogo.js';
 import { registrar } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
 import { icone } from './icones.js';
@@ -748,6 +749,7 @@ async function salvarArte(comoNova = false, d = docAtivo()) {
   } catch (e) { toast('Não deu para salvar: ' + e.message); return false; } finally { $('pxSalvar').disabled = false; }
 }
 $('pxSalvar').onclick = () => salvarArte();
+$('pxUsarNoJogo').onclick = () => { const d = docAtivo(); if (!d?.origem) { toast('Salve a arte no projeto antes de pôr no jogo.'); return; } abrirUsarNoJogo(projeto, d.origem); };
 $('pxSalvarComo').onclick = () => salvarArte(true);
 $('pxNova').onclick = () => abrirModalNova();
 
@@ -893,6 +895,8 @@ function montarListaArtes() {
     const [c] = canvasDe(lado, lado); d.append(c);
     const s = document.createElement('span'); s.textContent = a.caminho.split('/').pop().replace(/\.png$/i, ''); d.append(s);
     d.onclick = () => abrirArte(a.caminho);
+    const usar = document.createElement('button'); usar.className = 'usar'; usar.textContent = '➕'; usar.title = 'Usar no jogo: pôr esta arte no jogo como inimigo novo ou decoração da loja';
+    usar.onclick = (e) => { e.stopPropagation(); abrirUsarNoJogo(projeto, a.caminho); }; d.append(usar);
     d.onpointerenter = () => tocarNaGaleria(d); d.onpointerleave = () => { if (tocandoGaleria?.el === d) pararGaleria(); };
     grade.append(d); vigia.observe(d);
   }

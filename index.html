@@ -86,6 +86,18 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .ajuda-corpo nav button.ativo { background: var(--acento); color: #1b1300; border-color: var(--acento); }
 .ajuda-corpo article { padding: 6px 18px 18px; overflow: auto; line-height: 1.55; font-size: 13.5px; }
 .ajuda-corpo article li { margin-bottom: 6px; }
+.grade-assets .asset { position: relative; }
+.grade-assets .asset .usar { position: absolute; top: 2px; right: 2px; padding: 0 5px; font-size: 11px; line-height: 18px; opacity: 0; }
+.grade-assets .asset:hover .usar, .grade-assets .asset .usar:focus { opacity: 1; }
+.unj { display: grid; grid-template-columns: 1fr 240px; gap: 14px; padding: 12px; overflow: auto; }
+.unj-form { display: flex; flex-direction: column; gap: 8px; }
+.unj-form label { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.unj-form input.num { width: 72px; flex: none; }
+.unj-form .linha { gap: 12px; flex-wrap: wrap; }
+.unj-form h4, .unj-ja h4 { margin: 6px 0 0; font-size: 12px; color: var(--fraco); text-transform: uppercase; }
+.unj-anims tr { cursor: pointer; }
+.unj-previa { display: flex; flex-direction: column; gap: 6px; }
+.unj-previa canvas { width: 220px; height: 220px; image-rendering: pixelated; background: repeating-conic-gradient(#cfcfcf 0 25%, #a6a6a6 0 50%) 0 0/16px 16px; border-radius: 6px; }
 .lista-recentes { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 .rec { border: 1px solid var(--borda); border-radius: 6px; padding: 6px 8px; background: var(--bg); }
 .rec .quando { font-weight: 600; font-size: 12px; }
@@ -437,7 +449,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><label for="pxGradeTam">Grade grande</label><select id="pxGradeTam"><option value="0">nenhuma</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select><label title="Mostra a arte repetida em volta; pintar na borda continua do outro lado"><input type="checkbox" id="pxLadrilho"> Modo ladrilho</label></div>
         <div class="linha"><button id="pxGuiaV" title="Guia vertical (arraste com H ou Espaço)">+ Guia │</button><button id="pxGuiaH" title="Guia horizontal">+ Guia ─</button><button id="pxGuiasLimpar">Tirar guias</button></div>
         <div class="linha"><button id="pxComparar" title="Mostra como a arte estava (ao abrir ou no último salvo) ao lado">Antes e depois</button></div>
-        <div class="linha"><button id="pxPrevia" title="Janela que mostra a arte ao vivo numa cena ou no jogo">▣ Prévia ao vivo</button></div>
+        <div class="linha"><button id="pxPrevia" title="Janela que mostra a arte ao vivo numa cena ou no jogo">▣ Prévia ao vivo</button><button id="pxUsarNoJogo" title="Usar no jogo: pôr esta arte no jogo como inimigo novo ou decoração da loja">➕ Usar no jogo</button></div>
       </div>
       <div class="grupo">
         <div class="linha"><button class="primario" id="pxSalvar" title="Ctrl+S">Salvar</button><button id="pxSalvarComo" title="Ctrl+Shift+S">Salvar como…</button><button id="pxNova">Nova arte…</button><button id="pxVersoes" title="Voltar a uma versão salva antes">Versões…</button></div>

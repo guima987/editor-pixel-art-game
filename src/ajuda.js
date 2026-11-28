@@ -21,6 +21,9 @@ const PARTES = [
       <li>Roda do mouse dá zoom; Espaço (ou H) e arrastar move a tela. Ctrl+Z desfaz.</li>
       <li><b>Salvar</b> grava a arte no jogo. <b>Versões…</b> mostra as gravações antigas e volta para uma delas.</li>
     </ol>
+    <p><b>➕ Usar no jogo</b> (no canto de cada arte da galeria, ou no painel da direita): põe a arte no jogo como
+    <b>inimigo novo</b> (escolha com qual inimigo ele luta igual, ajuste vida, força e ouro, e diga as linhas das animações)
+    ou como <b>decoração</b> à venda na loja da vila. Depois de salvar, ponha o inimigo nos mapas com a ferramenta Marcador.</p>
     <p>Folha de sprites (vários quadros): marque “Esta arte é uma folha de sprites”, diga o tamanho do quadro e aperte ▶ Tocar para ver a animação.</p>`],
   ['Mapas', `
     <ol>

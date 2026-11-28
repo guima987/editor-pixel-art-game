@@ -9,6 +9,7 @@ import { textosNaoSalvos, mostrarTextos } from './textos.js';
 import './arquivos.js';
 import { iniciarDicas } from './dicas.js';
 import { abrirAjuda } from './ajuda.js';
+import { lerNovos } from './usarNoJogo.js';
 import './sons.js';
 import { registrar, abrirPaleta, abrirAtalhos } from './comandos.js';
 
@@ -76,6 +77,7 @@ async function usarFonte(fonte, lembrar) {
     guardar.pôr('recentes', [lembrar, ...r].slice(0, 6)); montarRecentes();
   }
   mostrarConfig();
+  await lerNovos(projeto);
   definirProjetoPixel(projeto); definirProjetoDados(projeto); definirProjetoMapas(projeto);
   await definirProjetoInterface(projeto);
   oferecerRascunho();

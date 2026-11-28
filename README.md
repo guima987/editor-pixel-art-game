@@ -106,6 +106,7 @@ No Chrome ou Edge do computador também dá para **abrir uma pasta** do disco e 
 | `biblioteca` | Arquivo com as peças e os marcadores do jogo (abaixo). |
 | `pacote` | Pastas com o pacote de artes inteiro (aparece em Pixel art → Pacote inteiro). |
 | `categorias` | Abas da galeria de artes: `{ "Inimigos": ["enemies", "goblin"] }` (palavras no caminho do arquivo). |
+| `novos` | Onde fica o arquivo do “Usar no jogo” (padrão `editor/novos.json`): inimigos e decorações novos. O jogo precisa ler esse arquivo. |
 | `gruposMapas` | Nomes dos grupos de mapas: `{ "campos": "Campos do Portão" }` (campos1, campos2… ficam juntos). |
 
 Dá para preencher tudo pela aba **Projeto** e apertar “Salvar editor.json”.

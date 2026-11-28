@@ -16,6 +16,7 @@
 import { $, clamp, temCtrl, toast, escHtml, imagemDeBytes, alterados, canvasDe, imagemDoProjeto, perguntar, confirmar } from './util.js';
 import { icone } from './icones.js';
 import { DICAS_MAPA } from './dicas.js';
+import { NOVOS } from './usarNoJogo.js';
 import { registrar } from './comandos.js';
 import { jogoParaMoldura, dadosInterface, SANDBOX_JOGO } from './interface.js';
 import { historico, abrirVersoes } from './versoes.js';
@@ -948,12 +949,23 @@ function montarTudo() { montarLista(); montarFerramentas(); montarOpcoes(); mont
 setInterval(() => { if (!$('vistaMapas').hidden) atualizarInfo(); }, 1000);
 export const mostrarMapas = () => {};
 
+// Inimigos novos postos no jogo pelo editor (Usar no jogo) também viram marcadores, com o desenho deles.
+function juntarNovos() {
+  bib.marcadores = bib.marcadores.filter((m) => !m.novo);
+  for (const n of NOVOS.dados?.inimigos || []) {
+    const q = n.quadro || { w: 32, h: 32 }, lin = (n.anim?.parado?.linha || 0) + (n.direcoes ? 1 : 0);
+    bib.marcadores.push({ tipo: n.id, nome: `${n.nome} (novo)`, folha: n.folha, x: 0, y: lin * q.h, w: q.w, h: q.h, ax: Math.round(q.w / 2), ay: q.pe ?? q.h, novo: true });
+    imagem(n.folha);
+  }
+}
+window.addEventListener('novos-mudaram', () => { if (projeto) { juntarNovos(); montarOpcoes(); } });
 export async function definirProjetoMapas(p) {
   projeto = p; mapa = null; caminho = ''; salvoTxt = ''; imgs.clear(); prontas.clear(); ui.pincel = null; fl.c = '';
   bib = { pecas: [], marcadores: [] };
   if (p.cfg.biblioteca && p.arquivos.some((a) => a.caminho === p.cfg.biblioteca)) {
     try { bib = Object.assign(bib, JSON.parse(new TextDecoder().decode(await p.fonte.ler(p.cfg.biblioteca)))); } catch (e) { toast(`${p.cfg.biblioteca} com erro: ${e.message}`); }
   }
+  juntarNovos();
   for (const f of new Set(bib.pecas.map((x) => x.folha))) imagem(f);
   montarFolhas(); montarPecas(); mostrarPincel(); montarTudo();
   // Abre sozinho o último mapa editado (ou o primeiro da lista).

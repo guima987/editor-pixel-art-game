@@ -1,6 +1,7 @@
 // Aba Interface: o jogo roda em duas telas de celular (em pé e deitado). No modo editar, a ponte.js dentro do
 // jogo congela tudo; à esquerda aparece a árvore de nós da tela (mãe e filhos), à direita as propriedades do
 // escolhido (posição, tamanho, escrita, cores e painel de cada estado do botão). Ctrl+Z desfaz, zoom aproxima.
+import { NOVOS } from './usarNoJogo.js';
 import { $, toast, escHtml, imagemDeBytes, dataUrlDeBytes, temCtrl, alterados, perguntar, confirmar } from './util.js';
 import { registrar as registrarComandos, registrarDinamicos } from './comandos.js';
 import { abrirVersoes } from './versoes.js';
@@ -160,6 +161,7 @@ export async function jogoParaMoldura(end = projeto && (projeto.jogo || ''), ext
   // Artes salvas nesta sessão vão junto (a ponte troca pela versão nova).
   const novas = JSON.stringify(Object.fromEntries(alterados)).replace(/</g, '\\u003c');
   const raiz = f.tipo === 'github' ? `https://raw.githubusercontent.com/${f.dono}/${f.repo}/${encodeURIComponent(f.ramo)}/` : '';
+  if (NOVOS.dados) extraCabeca += `<script>window.NOVOS_EDITOR=${JSON.stringify(NOVOS.dados).replace(/</g, '\\u003c')};<\/script>`;
   const cabeca = `${extraCabeca}${base ? `<base href="${escHtml(base)}">` : ''}<script>window.ARQUIVOS_EDITOR=${novas};window.RAIZ_EDITOR=${JSON.stringify(raiz)};${SUBSTITUTO_STORAGE}<\/script><script>${await textoDaPonte()}<\/script>`;
   html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + cabeca) : cabeca + html;
   return { srcdoc: html, aviso };
