@@ -8,6 +8,9 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
   Ctrl+clique também seleciona pixels), mover, distorcer, espelhar, girar, mudar o tamanho da tela e redimensionar sem borrar.
   **Prévia ao vivo**: uma janela que se arrasta e muda de tamanho, com a arte numa cena (fundo de cor ou um mapa,
   junto com outras artes do jogo) ou no jogo de verdade, numa tela escolhida — cada pixel pintado aparece na hora.
+  **Testar muralha** (aba Muralha da prévia): para folhas de encaixe automático como a cerca (4 × 4 peças, uma
+  para cada combinação de vizinhos). Desenhe muros num canteiro e cada ladrilho escolhe a peça sozinho; a folha
+  aberta mostra a grade das 16 peças, a linha do pé e a peça debaixo do mouse, e o canteiro muda enquanto você pinta.
   Salvar grava o PNG de volta no repositório (um commit) e a miniatura da lista, os mapas e a interface já mostram a nova. A aba **+** cria uma arte nova numa pasta do jogo, com
   uma observação do que ela é (fica em `editor/notas-artes.json`). Fechar uma aba não salva pergunta antes.
 - **Interface**: o jogo roda em duas telas de celular (em pé e deitado). Em **Editar interface** o jogo para e:

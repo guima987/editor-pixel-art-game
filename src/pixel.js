@@ -2,7 +2,7 @@
 // conta-gotas, seleções, mover, distorcer, espelhar, girar, mudar tela e redimensionar, copiar e colar entre
 // abas, desfazer. As artes vêm do projeto aberto (GitHub ou pasta do computador) e voltam para ele ao salvar.
 import { $, clamp, temCtrl, canvasDe, miniatura, toast, imagemDeBytes, alterados, escHtml, imagemDoProjeto, perguntar, confirmar, janelaInfo } from './util.js';
-import { ligarPrevia, abrirPrevia } from './previa.js';
+import { ligarPrevia, abrirPrevia, guiaEncaixe, abrirTesteMuralha } from './previa.js';
 import { DICAS_PIXEL } from './dicas.js';
 import { abrirUsarNoJogo } from './usarNoJogo.js';
 import { registrar } from './comandos.js';
@@ -409,6 +409,17 @@ function quadroPixel() {
     g.strokeStyle = rgbaDe(px.gradeGCor, px.gradeG); g.lineWidth = p1 * px.gradeGEsp; g.beginPath();
     for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); }
     g.stroke();
+  }
+  // Teste de muralha aberto: contorno das 16 peças, a linha do pé (verde) e a peça que o canteiro está usando.
+  const ge = guiaEncaixe(d);
+  if (ge) {
+    g.lineWidth = p1 * 1.5; g.strokeStyle = 'rgba(255, 43, 214, 0.8)'; g.beginPath();
+    for (let x = 0; x <= d.w; x += ge.cw) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += ge.ch) { g.moveTo(0, y); g.lineTo(d.w, y); }
+    g.stroke();
+    g.strokeStyle = 'rgba(80, 220, 130, 0.9)'; g.setLineDash([2 * p1, 2 * p1]); g.beginPath();
+    for (let y = ge.ch - ge.pe; y < d.h; y += ge.ch) if (y > 0 && ge.pe < ge.ch) { g.moveTo(0, y); g.lineTo(d.w, y); }
+    g.stroke(); g.setLineDash([]);
+    if (ge.destaque) { g.strokeStyle = '#ffe38a'; g.lineWidth = p1 * 3; g.strokeRect(ge.destaque[0] * ge.cw, ge.destaque[1] * ge.ch, ge.cw, ge.ch); }
   }
   // Seleção (formigas)
   if (d.sel) {
@@ -993,6 +1004,7 @@ window.addEventListener('keydown', (e) => {
 
 // --- início
 $('pxPrevia').onclick = () => abrirPrevia();
+$('pxMuralha').onclick = () => abrirTesteMuralha();
 export function iniciarPixel() {
   ligarPrevia({ docs: () => px.docs, ativo: docAtivo });
   montarFerramentasPixel(); montarOpcoesPixel(); definirCor(0, px.cor[0]); montarListaArtes();
@@ -1019,6 +1031,7 @@ registrar([
   { id: 'px.salvarComo', grupo: 'Pixel art', nome: 'Salvar como…', tecla: 'Ctrl+Shift+S', quando: comDoc, fazer: () => salvarArte(true) },
   { id: 'px.nova', grupo: 'Pixel art', nome: 'Nova arte…', quando: naPixel, fazer: () => abrirModalNova() },
   { id: 'px.previa', grupo: 'Pixel art', nome: 'Prévia ao vivo', quando: naPixel, fazer: () => abrirPrevia() },
+  { id: 'px.muralha', grupo: 'Pixel art', nome: 'Testar muralha (encaixe automático, como a cerca)', quando: naPixel, fazer: () => abrirTesteMuralha() },
   { id: 'px.perfeito', grupo: 'Pixel art', nome: 'Ligar/desligar pixel-perfect no lápis', quando: naPixel, fazer: () => { px.perfeito = !px.perfeito; montarOpcoesPixel(); toast(`Pixel-perfect ${px.perfeito ? 'ligado' : 'desligado'}`); } },
   { id: 'px.simH', grupo: 'Pixel art', nome: 'Espelho esquerda ↔ direita', quando: naPixel, fazer: () => { px.sim.h = !px.sim.h; montarOpcoesPixel(); } },
   { id: 'px.simV', grupo: 'Pixel art', nome: 'Espelho cima ↕ baixo', quando: naPixel, fazer: () => { px.sim.v = !px.sim.v; montarOpcoesPixel(); } },

@@ -138,6 +138,7 @@ function desenharMapa() {
 // ------------------------------------------------------------ desenho e mouse da cena
 function quadro() {
   requestAnimationFrame(quadro);
+  
   if (el.hidden || modo !== 'cena') return;
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (!r.width) return;
@@ -191,12 +192,14 @@ cv.addEventListener('keydown', (e) => {
 let fr = null, enviados = new Map(), telas = [];
 function modoAba(m) {
   modo = m;
-  $('pvAbaCena').classList.toggle('ativo', m === 'cena'); $('pvAbaJogo').classList.toggle('ativo', m === 'jogo');
-  $('pvCena').hidden = m !== 'cena'; $('pvJogo').hidden = m !== 'jogo';
+  $('pvAbaCena').classList.toggle('ativo', m === 'cena'); $('pvAbaJogo').classList.toggle('ativo', m === 'jogo'); $('pvAbaMuro').classList.toggle('ativo', m === 'muro');
+  $('pvCena').hidden = m !== 'cena'; $('pvJogo').hidden = m !== 'jogo'; $('pvMuro').hidden = m !== 'muro';
+  if (m === 'muro') montarFolhasMuro();
   if (m === 'jogo' && !fr) carregarJogo();
 }
 $('pvAbaCena').onclick = () => modoAba('cena');
 $('pvAbaJogo').onclick = () => modoAba('jogo');
+$('pvAbaMuro').onclick = () => modoAba('muro');
 async function carregarJogo() {
   const box = $('pvMoldura');
   box.innerHTML = '<p class="vazio">Carregando o jogo…</p>';
@@ -231,3 +234,126 @@ setInterval(() => {
 }, 350);
 
 requestAnimationFrame(quadro);
+
+// ------------------------------------------------------------ muralha: teste de encaixe automático (como a cerca)
+// A folha tem 4 × 4 peças (largura/4 × altura/4). Cada ladrilho do canteiro olha os vizinhos (C=1 D=2 B=4 E=8) e
+// usa a peça daquela combinação; a peça fica com o pé (as últimas `largura/4` linhas) no ladrilho e sobe por cima
+// do ladrilho de trás. Com a folha aberta no editor, cada pixel pintado aparece na hora.
+export const POS_ENCAIXE = { 0: [0, 3], 1: [0, 2], 2: [1, 0], 4: [0, 0], 8: [3, 0], 5: [0, 1], 10: [2, 0], 6: [1, 1], 12: [3, 1], 3: [1, 3], 9: [3, 3], 14: [2, 1], 7: [1, 2], 13: [3, 2], 11: [2, 3], 15: [2, 2] };
+export const nomeEncaixe = (m) => (['C', 'D', 'B', 'E'].filter((k, i) => m & (1 << i)).join('+') || 'sozinha');
+const mcv = $('pvMuroCv'), mg = mcv.getContext('2d');
+const ML = 28, MA = 16; // canteiro em ladrilhos
+const muro = { grade: new Uint8Array(ML * MA), folha: '', cam: { x: -8, y: -8, z: 3 }, sob: -1 };
+let pintaMuro = 0, panMuro = null;
+const chaveMuro = () => projeto && `editorpx:muro:${projeto.fonte.nome}`;
+function guardarMuro() { try { localStorage.setItem(chaveMuro(), JSON.stringify({ g: [...muro.grade].join(''), folha: muro.folha, cam: muro.cam })); } catch { /* sem armazenamento */ } }
+function lerMuro() {
+  try { const s = JSON.parse(localStorage.getItem(chaveMuro()) || 'null'); if (s) { muro.grade = Uint8Array.from(String(s.g || '').padEnd(ML * MA, '0').slice(0, ML * MA), (c) => +c); muro.folha = s.folha || ''; muro.cam = s.cam || muro.cam; return true; } } catch { /* começa com o exemplo */ }
+  return false;
+}
+window.addEventListener('projeto-pixel', () => { if (!lerMuro()) exemploMuro('todas'); });
+// Folhas que parecem de encaixe (muralha, cerca, encaixe no nome) e a arte aberta.
+function montarFolhasMuro() {
+  const lista = projeto ? projeto.imagens().filter((a) => /muralh|cerca|encaixe|autotile/i.test(a.caminho)).map((a) => a.caminho) : [];
+  $('pvMuroFolha').innerHTML = `<option value="">A arte aberta (ao vivo)</option>${lista.map((c) => `<option value="${escHtml(c)}" ${c === muro.folha ? 'selected' : ''}>${escHtml(c.replace(/^assets\//, ''))}</option>`).join('')}`;
+  if (muro.folha && !lista.includes(muro.folha)) muro.folha = '';
+}
+$('pvMuroFolha').onchange = (e) => { muro.folha = e.target.value; guardarMuro(); };
+// A folha em uso: a escolhida (ao vivo se estiver aberta) ou a arte ativa.
+function folhaMuro() {
+  if (muro.folha) return imagem(muro.folha);
+  const d = fonteDocs.ativo(); return d ? d.cv : null;
+}
+const temMuro = (x, y) => x >= 0 && y >= 0 && x < ML && y < MA && muro.grade[y * ML + x] > 0;
+const mascaraMuro = (x, y) => (temMuro(x, y - 1) ? 1 : 0) | (temMuro(x + 1, y) ? 2 : 0) | (temMuro(x, y + 1) ? 4 : 0) | (temMuro(x - 1, y) ? 8 : 0);
+function exemploMuro(qual) {
+  muro.grade.fill(0);
+  const pinta = (x, y) => { if (x >= 0 && y >= 0 && x < ML && y < MA) muro.grade[y * ML + x] = 1; };
+  if (qual === 'todas') {
+    pinta(2, 2); for (let y = 5; y <= 8; y++) pinta(2, y); for (let x = 5; x <= 9; x++) pinta(x, 2);
+    for (let y = 5; y <= 11; y++) for (let x = 6; x <= 12; x++) if (y === 5 || y === 8 || y === 11 || x === 6 || x === 9 || x === 12) pinta(x, y);
+  } else if (qual === 'patio') {
+    for (let x = 3; x <= 22; x++) { pinta(x, 3); pinta(x, 13); }
+    for (let y = 3; y <= 13; y++) { pinta(3, y); pinta(22, y); pinta(13, y); }
+    for (let x = 13; x <= 22; x++) pinta(x, 8);
+  }
+  guardarMuro();
+}
+$('pvMuroTodas').onclick = () => exemploMuro('todas');
+$('pvMuroPatio').onclick = () => exemploMuro('patio');
+$('pvMuroLimpar').onclick = () => exemploMuro('nada');
+// Na arte aberta: contorno das 16 peças, a linha do pé e a peça debaixo do mouse no canteiro (pixel.js desenha).
+export function guiaEncaixe(d) {
+  if (el.hidden || modo !== 'muro' || !$('pvMuroGuia').checked || !d) return null;
+  const f = folhaMuro(); if (f !== d.cv) return null;
+  if (d.w % 4 || d.h % 4) return null;
+  const cw = d.w / 4, ch = d.h / 4;
+  let destaque = null;
+  if (muro.sob >= 0 && muro.grade[muro.sob]) destaque = POS_ENCAIXE[mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML))];
+  return { cw, ch, pe: cw, destaque };
+}
+function quadroMuro() {
+  const r = mcv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  if (mcv.width !== Math.round(r.width * dpr) || mcv.height !== Math.round(r.height * dpr)) { mcv.width = Math.round(r.width * dpr); mcv.height = Math.round(r.height * dpr); }
+  const { x, y, z } = muro.cam, im = folhaMuro();
+  mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#0e0f13'; mg.fillRect(0, 0, mcv.width, mcv.height);
+  mg.setTransform(z * dpr, 0, 0, z * dpr, -x * z * dpr, -y * z * dpr); mg.imageSmoothingEnabled = false;
+  const cw = im && !(im.width % 4) ? im.width / 4 : 16, ch = im && !(im.height % 4) ? im.height / 4 : 16, T = cw;
+  mg.fillStyle = cena.fundo.cor || '#4f8a3b'; mg.fillRect(0, 0, ML * T, MA * T);
+  mg.strokeStyle = 'rgba(0,0,0,0.15)'; mg.lineWidth = 1 / z; mg.beginPath();
+  for (let i = 0; i <= ML; i++) { mg.moveTo(i * T, 0); mg.lineTo(i * T, MA * T); } for (let j = 0; j <= MA; j++) { mg.moveTo(0, j * T); mg.lineTo(ML * T, j * T); }
+  mg.stroke();
+  // De trás para a frente: o muro de baixo passa por cima do de trás.
+  for (let j = 0; j < MA; j++) for (let i = 0; i < ML; i++) {
+    if (!muro.grade[j * ML + i]) continue;
+    const [cx, cy] = POS_ENCAIXE[mascaraMuro(i, j)];
+    if (im) mg.drawImage(im, cx * cw, cy * ch, cw, ch, i * T, j * T + T - ch, cw, ch);
+    if (j * ML + i === muro.sob) { mg.strokeStyle = '#ff2bd6'; mg.lineWidth = 1 / z; mg.strokeRect(i * T, j * T + T - ch, cw, ch); }
+  }
+  if ($('pvMuroPe').checked) { mg.fillStyle = 'rgba(80, 220, 130, 0.35)'; for (let k = 0; k < ML * MA; k++) if (muro.grade[k]) mg.fillRect((k % ML) * T, Math.floor(k / ML) * T, T, T); }
+  if ($('pvMuroNomes').checked) {
+    mg.setTransform(dpr, 0, 0, dpr, 0, 0); mg.font = '600 10px system-ui, sans-serif'; mg.textAlign = 'center';
+    for (let k = 0; k < ML * MA; k++) if (muro.grade[k]) {
+      const sx = ((k % ML) * T + T / 2 - x) * z, sy = ((Math.floor(k / ML) + 1) * T - y) * z - 3, t = nomeEncaixe(mascaraMuro(k % ML, Math.floor(k / ML))), w = mg.measureText(t).width + 6;
+      mg.fillStyle = 'rgba(0,0,0,0.7)'; mg.fillRect(sx - w / 2, sy - 11, w, 14); mg.fillStyle = '#ffe38a'; mg.fillText(t, sx, sy);
+    }
+  }
+  const a = fonteDocs.ativo();
+  let info = `${Math.round(z * 100)}%`;
+  if (!im) info += ' · abra a folha da muralha (ou escolha uma acima)';
+  else if (im.width % 4 || im.height % 4) info += ` · a folha precisa dividir em 4 × 4 (esta tem ${im.width} × ${im.height})`;
+  else info += ` · peças de ${cw} × ${ch}${a && !muro.folha ? ` · ${a.nome}` : ''}`;
+  if (muro.sob >= 0 && muro.grade[muro.sob]) { const m = mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML)), [cx, cy] = POS_ENCAIXE[m]; info += ` · peça ${nomeEncaixe(m)} (coluna ${cx + 1}, linha ${cy + 1})`; }
+  $('pvInfo').textContent = info;
+}
+const celulaMuro = (e) => {
+  const r = mcv.getBoundingClientRect(), im = folhaMuro(), T = im && !(im.width % 4) ? im.width / 4 : 16;
+  const wx = muro.cam.x + (e.clientX - r.left) / muro.cam.z, wy = muro.cam.y + (e.clientY - r.top) / muro.cam.z, i = Math.floor(wx / T), j = Math.floor(wy / T);
+  return i >= 0 && j >= 0 && i < ML && j < MA ? j * ML + i : -1;
+};
+mcv.addEventListener('contextmenu', (e) => e.preventDefault());
+mcv.addEventListener('pointerdown', (e) => {
+  mcv.setPointerCapture(e.pointerId);
+  if (e.button === 1) { pan = null; panMuro = { mx: e.clientX, my: e.clientY, x: muro.cam.x, y: muro.cam.y }; e.preventDefault(); return; }
+  pintaMuro = e.button === 2 ? 2 : 1; const k = celulaMuro(e); if (k >= 0) muro.grade[k] = pintaMuro === 1 ? 1 : 0;
+});
+mcv.addEventListener('pointermove', (e) => {
+  if (panMuro) { muro.cam.x = panMuro.x - (e.clientX - panMuro.mx) / muro.cam.z; muro.cam.y = panMuro.y - (e.clientY - panMuro.my) / muro.cam.z; return; }
+  const k = celulaMuro(e); muro.sob = k;
+  if (pintaMuro && k >= 0) muro.grade[k] = pintaMuro === 1 ? 1 : 0;
+});
+mcv.addEventListener('pointerup', () => { if (pintaMuro || panMuro) guardarMuro(); pintaMuro = 0; panMuro = null; });
+mcv.addEventListener('pointerleave', () => { muro.sob = -1; });
+mcv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = mcv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, wx = muro.cam.x + mx / muro.cam.z, wy = muro.cam.y + my / muro.cam.z;
+  muro.cam.z = clamp(muro.cam.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 0.5, 16); muro.cam.x = wx - mx / muro.cam.z; muro.cam.y = wy - my / muro.cam.z;
+}, { passive: false });
+// Abre a prévia direto no teste de muralha (comando e botão da aba Pixel).
+export function abrirTesteMuralha() {
+  if (!projeto) { toast('Abra um projeto primeiro.'); return; }
+  if (el.hidden) { el.hidden = false; if (!el.style.left) aplicarPos({ x: innerWidth - 600, y: 90, w: 540, h: 420 }); montarControles(); }
+  modoAba('muro');
+}
+(function laçoMuro() { requestAnimationFrame(laçoMuro); if (!el.hidden && modo === 'muro') quadroMuro(); })();
