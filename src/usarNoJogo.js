@@ -137,10 +137,19 @@ export async function abrirUsarNoJogo(projeto, caminho, bases) {
     const box = q('.unj-ja'); box.innerHTML = it.length ? '<h4>Já no jogo</h4>' : '';
     for (const [lista, ic, x] of it) {
       const l = document.createElement('div'); l.className = 'linha';
-      l.innerHTML = `<span style="flex:1">${ic} ${escHtml(x.nome)} <small class="dica">${escHtml(x.folha.split('/').pop())}</small></span><button class="perigo" title="Tirar do jogo">Tirar</button>`;
+      const deco = lista === 'decoracoes';
+      l.innerHTML = `<span style="flex:1">${ic} ${escHtml(x.nome)}${x.oculta ? ' <small class="dica">(fora da loja)</small>' : ''} <small class="dica">${escHtml(x.folha.split('/').pop())}</small></span>` +
+        (deco ? `<button title="${x.oculta ? 'Voltar a vender na loja da vila' : 'Parar de vender na loja. Quem já construiu continua com ela na vila (apagar de vez estragaria os jogos salvos).'}">${x.oculta ? 'Voltar à loja' : 'Tirar da loja'}</button>`
+          : '<button class="perigo" title="Tirar do jogo: os mapas que usam este inimigo ficam sem ele">Tirar</button>');
       l.querySelector('button').onclick = async () => {
+        const d = await atual();
+        if (deco) {
+          const y = (d.decoracoes || []).find((k) => k.id === x.id); if (!y) return;
+          y.oculta = !y.oculta; if (!y.oculta) delete y.oculta;
+          await gravar(d, `Editor: ${y.oculta ? 'tirar da loja' : 'voltar à loja'} ${x.nome}`); montarJa(); return;
+        }
         if (!await confirmar(`Tirar “${x.nome}” do jogo? Os mapas que usam este inimigo ficam sem ele.`, { sim: 'Tirar', perigo: true })) return;
-        const d = await atual(); d[lista] = (d[lista] || []).filter((y) => y.id !== x.id);
+        d[lista] = (d[lista] || []).filter((y) => y.id !== x.id);
         await gravar(d, `Editor: tirar ${x.nome} do jogo`); montarJa();
       };
       box.append(l);
