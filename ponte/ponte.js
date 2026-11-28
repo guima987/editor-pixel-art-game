@@ -67,7 +67,36 @@
   function trocarArquivo(c, url) {
     novas[c] = url;
     for (const r of imagensDe.get(c) || []) { const im = r.deref(); if (im) descSrc.set.call(im, url); else imagensDe.get(c).delete(r); }
+    trocarNoCss(c, url);
   }
+  // Artes usadas no CSS (background-image: url(...)): troca o url nas regras e nos style="" que usam o arquivo.
+  // Num jogo de arquivo único as imagens do CSS viram data URLs; o jogo pode dizer qual é qual em
+  // window.ARTES_CSS = { 'assets/x.png': '<um pedaço do data URL>' }.
+  const URL_CSS = /url\((["']?)([^"')]*)\1\)/g;
+  function eDoArquivo(u, c) {
+    if (u.startsWith('data:')) { const pedaco = (window.ARTES_CSS || {})[c]; return !!pedaco && u.includes(pedaco); }
+    return caminhoDe(u) === c || u === c || u.endsWith('/' + c);
+  }
+  function trocarValor(v, c, url) { let mudou = false; const n = v.replace(URL_CSS, (m, q, u) => (eDoArquivo(u, c) ? ((mudou = true), `url("${url}")`) : m)); return mudou ? n : null; }
+  function trocarNoCss(c, url) {
+    const regras = (lista) => {
+      for (const r of lista) {
+        if (r.cssRules) regras(r.cssRules);
+        if (!r.style) continue;
+        for (let i = 0; i < r.style.length; i++) {
+          const prop = r.style[i], v = r.style.getPropertyValue(prop);
+          if (!v.includes('url(')) continue;
+          const n = trocarValor(v, c, url); if (n) r.style.setProperty(prop, n, r.style.getPropertyPriority(prop));
+        }
+      }
+    };
+    for (const f of document.styleSheets) { try { regras(f.cssRules); } catch { /* folha de outro site */ } }
+    for (const el of document.querySelectorAll('[style*="url("]')) {
+      for (let i = 0; i < el.style.length; i++) { const prop = el.style[i], n = trocarValor(el.style.getPropertyValue(prop), c, url); if (n) el.style.setProperty(prop, n); }
+    }
+  }
+  // As artes que já vieram trocadas (salvas nesta sessão) entram no CSS assim que a página carregar.
+  document.addEventListener('DOMContentLoaded', () => { for (const [c, u] of Object.entries(novas)) trocarNoCss(c, u); });
 
   // --- telas do jogo: o jogo pode registrar window.EDITOR_TELAS = { 'Nome': () => abrir a tela }, e o editor
   // mostra a lista para abrir qualquer tela sem precisar jogar até ela.
