@@ -431,7 +431,9 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <button id="pxGaleria" class="primario" title="Abre a galeria com todas as artes (do jogo e do pacote), com desenho, nome e categorias (Ctrl+O)">🖼 Escolher arte <kbd>Ctrl+O</kbd></button>
       <div class="grupo">
         <h3>Visualização</h3>
-        <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#2b3040"><label for="pxGrade">Grade</label><input type="range" id="pxGrade" min="0" max="100" value="35" style="width:80px"></div>
+        <div class="linha"><label for="pxFundo">Fundo</label><input type="color" id="pxFundo" value="#cfcfcf" title="Fundo: primeira cor do xadrez atrás da arte (só para ver melhor; não vai para o jogo)"><input type="color" id="pxFundo2" value="#a6a6a6" title="Fundo: segunda cor do xadrez atrás da arte"></div>
+        <div class="linha"><label for="pxGradeCor">Grade</label><input type="color" id="pxGradeCor" value="#000000" title="Grade: cor das linhas entre os pixels"><input type="range" id="pxGrade" min="0" max="100" value="50" style="width:80px" title="Grade: opacidade das linhas (0 = sem grade)"><span class="dica" id="pxGradeTxt">50%</span></div>
+        <div class="linha"><button id="pxVisPadrao" title="Voltar ao padrão: fundo xadrez cinza e grade preta com 50%">Voltar ao padrão</button><button id="pxVisSalvar" title="Definir como padrão: guarda estas cores do fundo e da grade como o seu padrão (neste navegador)">Definir como padrão</button></div>
         <div class="linha"><label for="pxGradeTam">Grade grande</label><select id="pxGradeTam"><option value="0">nenhuma</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select><label title="Mostra a arte repetida em volta; pintar na borda continua do outro lado"><input type="checkbox" id="pxLadrilho"> Modo ladrilho</label></div>
         <div class="linha"><button id="pxGuiaV" title="Guia vertical (arraste com H ou Espaço)">+ Guia │</button><button id="pxGuiaH" title="Guia horizontal">+ Guia ─</button><button id="pxGuiasLimpar">Tirar guias</button></div>
         <div class="linha"><button id="pxComparar" title="Mostra como a arte estava (ao abrir ou no último salvo) ao lado">Antes e depois</button></div>
@@ -943,7 +945,7 @@ const DICAS = {
   pxEscalar: 'Aumenta ou diminui o desenho (sem borrar os pixels).', pxArquivo: 'Abrir uma imagem do computador.',
   pxExportarTipo: 'Formato para baixar (PNG ou GIF animado).', pxExportarZ: 'Quantas vezes maior baixar.',
   pxContorno8: 'Faz o contorno também nas diagonais.', artesZoom: 'Tamanho dos desenhos na galeria.',
-  pxFundo: 'Cor do fundo atrás da arte (só para ver melhor; não vai para o jogo).', pxGrade: 'Quanto aparece a grade de pixels.',
+  
   pxGradeTam: 'Grade grande: linhas a cada tantos pixels (para ver os quadros de 16, 32…).', pxLadrilho: 'Modo ladrilho: mostra a arte repetida em volta, para ver se emenda bem.',
   pxGuiasLimpar: 'Tira as linhas-guia.', pxNova: 'Cria uma pixel art nova, em branco.',
   pxAnimLigar: 'Marque se esta arte é uma folha de sprites (vários quadros de uma animação).', pxQw: 'Largura de cada quadro da animação.', pxQh: 'Altura de cada quadro da animação.',
@@ -2625,7 +2627,7 @@ const { icone } = M_icones;
 let projeto = null;
 const px = {
   docs: [], ativo: null, esq: 'lapis', dir: 'borracha', cor: [[63, 40, 50, 255], [255, 255, 255, 0]], corEditada: 0,
-  tamanho: 1, preenchido: false, selModo: 1, fundo: '#2b3040', grade: 0.35, clip: null, arr: null, pan: null, mouse: { x: -1, y: -1 },
+  tamanho: 1, preenchido: false, selModo: 1, fundo: '#cfcfcf', fundo2: '#a6a6a6', gradeCor: '#000000', grade: 0.5, clip: null, arr: null, pan: null, mouse: { x: -1, y: -1 },
   perfeito: true, sim: { h: false, v: false }, ladrilho: false, gradeTam: 16, ultimo: null, padrao: 'xadrez',
 };
 const cvX = $('cvPixel'), ctxX = cvX.getContext('2d');
@@ -2635,6 +2637,28 @@ const FERR_PIXEL = [
   ['trocar', 'Trocar cor', 'K'], ['conta', 'Conta-gotas', 'I'], ['selRet', 'Seleção ▭', 'M'], ['selCirc', 'Seleção ◯', 'J'], ['selPixel', 'Seleção pixel', 'U'],
   ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['sombreado', 'Sombrear', 'S'], ['carimbo', 'Pincel da seleção', 'T'], ['varinha', 'Varinha', 'W'], ['laco', 'Laço', 'Q'], ['pontilhado', 'Pontilhado', 'N'], ['degrade', 'Degradê', 'F'], ['mao', 'Mover tela', 'H'],
 ];
+// Fundo xadrez atrás da arte (duas cores) e grade (cor e opacidade). Padrão de fábrica e o padrão de quem usa.
+const VIS_FABRICA = { fundo: '#cfcfcf', fundo2: '#a6a6a6', gradeCor: '#000000', grade: 0.5 };
+const lerVis = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+Object.assign(px, VIS_FABRICA, lerVis('editorpx:visPadrao') || {}, lerVis('editorpx:vis') || {});
+let padraoFundo = null, chaveFundo = '';
+// Pinta o xadrez no retângulo (coordenadas da arte). Cada casa tem 1 pixel da arte; com pouco zoom, casas maiores.
+function pintarFundo(g, x, y, w, h, zoom = 8) {
+  const casa = Math.max(1, Math.ceil(6 / Math.max(zoom, 0.01))), chave = `${px.fundo}|${px.fundo2}|${casa}`;
+  if (chave !== chaveFundo) {
+    const [c, cg] = canvasDe(casa * 2, casa * 2);
+    cg.fillStyle = px.fundo; cg.fillRect(0, 0, casa * 2, casa * 2);
+    cg.fillStyle = px.fundo2; cg.fillRect(casa, 0, casa, casa); cg.fillRect(0, casa, casa, casa);
+    padraoFundo = g.createPattern(c, 'repeat'); chaveFundo = chave;
+  }
+  g.save(); g.translate(x, y); g.fillStyle = padraoFundo; g.fillRect(0, 0, w, h); g.restore();
+}
+function mostrarVis() {
+  $('pxFundo').value = px.fundo; $('pxFundo2').value = px.fundo2; $('pxGradeCor').value = px.gradeCor;
+  $('pxGrade').value = Math.round(px.grade * 100); $('pxGradeTxt').textContent = Math.round(px.grade * 100) + '%';
+  try { localStorage.setItem('editorpx:vis', JSON.stringify({ fundo: px.fundo, fundo2: px.fundo2, gradeCor: px.gradeCor, grade: px.grade })); } catch { /* sem armazenamento */ }
+}
+const rgbaDe = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 const docAtivo = () => px.docs.find((d) => d.id === px.ativo) || null;
 
 // --- documento: pixels RGBA num Uint8ClampedArray
@@ -2943,16 +2967,16 @@ function quadroPixel() {
   if (!d.cam) centralizarDoc(d);
   const z = d.cam.z * dprX;
   g.setTransform(z, 0, 0, z, -Math.round(d.cam.x * z), -Math.round(d.cam.y * z)); g.imageSmoothingEnabled = false;
-  g.fillStyle = px.fundo; g.fillRect(0, 0, d.w, d.h);
+  pintarFundo(g, 0, 0, d.w, d.h, d.cam.z);
   g.drawImage(d.cv, 0, 0);
   if (px.comparar && d.original) { // antes (como abriu ou foi salva), ao lado
     const ox = d.w + Math.max(2, Math.ceil(d.w / 16));
-    g.fillStyle = px.fundo; g.fillRect(ox, 0, d.original.width, d.original.height); g.drawImage(d.original, ox, 0);
+    pintarFundo(g, ox, 0, d.original.width, d.original.height, d.cam.z); g.drawImage(d.original, ox, 0);
     g.strokeStyle = 'rgba(154,160,174,0.6)'; g.lineWidth = 1 / d.cam.z; g.strokeRect(ox, 0, d.original.width, d.original.height);
     g.fillStyle = '#9aa0ae'; g.font = `${12 / d.cam.z}px system-ui`; g.fillText('antes', ox, -4 / d.cam.z); g.fillText('agora', 0, -4 / d.cam.z);
   }
   if (px.ladrilho) { // a arte repetida em volta, um pouco apagada
-    for (const [ox, oy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) { g.fillStyle = px.fundo; g.fillRect(ox * d.w, oy * d.h, d.w, d.h); g.drawImage(d.cv, ox * d.w, oy * d.h); }
+    for (const [ox, oy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) { pintarFundo(g, ox * d.w, oy * d.h, d.w, d.h, d.cam.z); g.drawImage(d.cv, ox * d.w, oy * d.h); }
     g.fillStyle = 'rgba(14,15,19,0.35)';
     g.fillRect(-d.w, -d.h, d.w * 3, d.h); g.fillRect(-d.w, d.h, d.w * 3, d.h); g.fillRect(-d.w, 0, d.w, d.h); g.fillRect(d.w, 0, d.w, d.h);
   }
@@ -2975,11 +2999,11 @@ function quadroPixel() {
   if (px.arr?.previa) { const c = px.cor[px.arr.botao]; g.fillStyle = c[3] ? `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0.35, c[3] / 255)})` : 'rgba(255,255,255,0.4)'; for (const [x0, y0] of px.arr.previa) for (const [x, y] of (px.arr.f.startsWith('sel') ? [[x0, y0]] : pontosSim(d, x0, y0))) g.fillRect(x, y, 1, 1); }
   // Grade
   if (px.grade > 0 && d.cam.z >= 4) {
-    g.strokeStyle = `rgba(255,255,255,${px.grade * 0.5})`; g.lineWidth = p1; g.beginPath();
+    g.strokeStyle = rgbaDe(px.gradeCor, px.grade); g.lineWidth = p1; g.beginPath();
     for (let x = 0; x <= d.w; x++) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y++) { g.moveTo(0, y); g.lineTo(d.w, y); }
     g.stroke();
     const G = px.gradeTam;
-    if (G && (d.w > G || d.h > G)) { g.strokeStyle = `rgba(242,179,61,${px.grade * 0.6})`; g.beginPath(); for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); } g.stroke(); }
+    if (G && (d.w > G || d.h > G)) { g.strokeStyle = `rgba(242,179,61,${Math.min(1, px.grade * 1.2)})`; g.beginPath(); for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); } g.stroke(); }
   }
   // Seleção (formigas)
   if (d.sel) {
@@ -3176,8 +3200,16 @@ $('escOk').onclick = () => {
   const w = clamp(+$('escLarg').value, 1, 2048), h = clamp(+$('escAlt').value, 1, 2048);
   transformar(d, () => { const o = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const sx = Math.floor(x * d.w / w), sy = Math.floor(y * d.h / h); for (let k = 0; k < 4; k++) o[(y * w + x) * 4 + k] = d.dados[(sy * d.w + sx) * 4 + k]; } d.dados = o; d.w = w; d.h = h; });
 };
-$('pxFundo').oninput = (e) => { px.fundo = e.target.value; };
-$('pxGrade').oninput = (e) => { px.grade = +e.target.value / 100; };
+$('pxFundo').oninput = (e) => { px.fundo = e.target.value; mostrarVis(); };
+$('pxFundo2').oninput = (e) => { px.fundo2 = e.target.value; mostrarVis(); };
+$('pxGradeCor').oninput = (e) => { px.gradeCor = e.target.value; mostrarVis(); };
+$('pxGrade').oninput = (e) => { px.grade = +e.target.value / 100; mostrarVis(); };
+$('pxVisPadrao').onclick = () => { Object.assign(px, VIS_FABRICA, lerVis('editorpx:visPadrao') || {}); mostrarVis(); toast('Fundo e grade voltaram ao padrão.'); };
+$('pxVisSalvar').onclick = () => {
+  try { localStorage.setItem('editorpx:visPadrao', JSON.stringify({ fundo: px.fundo, fundo2: px.fundo2, gradeCor: px.gradeCor, grade: px.grade })); } catch { /* sem armazenamento */ }
+  toast('Pronto: estas cores do fundo e da grade agora são o seu padrão.');
+};
+mostrarVis();
 $('cor1').onclick = () => definirCor(0, px.cor[0]);
 $('cor2').onclick = () => definirCor(1, px.cor[1]);
 $('trocaCores').onclick = () => { const a = px.cor[0]; px.cor[0] = px.cor[1]; px.cor[1] = a; definirCor(px.corEditada, px.cor[px.corEditada]); };
@@ -3797,7 +3829,7 @@ function animarPrevia(t) {
   let k = a.atual;
   if (tocando) { const l = gr.lista; if (t - ultimoQuadro > 1000 / Math.max(1, a.fps)) { ultimoQuadro = t; tocando = tocando % l.length + 1; } k = l[(tocando - 1) % l.length]; }
   const [x, y] = gr.pos(k), z = Math.max(1, Math.floor(Math.min(c.width / a.qw, c.height / a.qh)));
-  g.imageSmoothingEnabled = false; g.fillStyle = px.fundo; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingEnabled = false; pintarFundo(g, 0, 0, c.width, c.height, 1); chaveFundo = '';
   g.drawImage(d.cv, x, y, a.qw, a.qh, Math.round((c.width - a.qw * z) / 2), Math.round((c.height - a.qh * z) / 2), a.qw * z, a.qh * z);
 }
 requestAnimationFrame(animarPrevia);
