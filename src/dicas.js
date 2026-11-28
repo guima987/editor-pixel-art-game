@@ -73,7 +73,7 @@ const DICAS = {
   pxExportarTipo: 'Formato para baixar (PNG ou GIF animado).', pxExportarZ: 'Quantas vezes maior baixar.',
   pxContorno8: 'Faz o contorno também nas diagonais.', artesZoom: 'Tamanho dos desenhos na galeria.',
   
-  pxGradeTam: 'Grade grande: linhas a cada tantos pixels (para ver os quadros de 16, 32…).', pxLadrilho: 'Modo ladrilho: mostra a arte repetida em volta, para ver se emenda bem.',
+  pxGradeTam: 'Grade grande: uma linha a cada tantos pixels. Digite qualquer valor (0 esconde).', pxGradeGCor: 'Cor da grade grande.', pxGradeG: 'Opacidade da grade grande.', pxGradeGEsp: 'Espessura da grade grande (pixels da tela).', pxGradeEsp: 'Espessura da grade (pixels da tela).', pxAlcaCor: 'Cor dos quadradinhos de redimensionar e distorcer.', pxLadrilho: 'Modo ladrilho: mostra a arte repetida em volta, para ver se emenda bem.',
   pxGuiasLimpar: 'Tira as linhas-guia.', pxNova: 'Cria uma pixel art nova, em branco.',
   pxAnimLigar: 'Marque se esta arte é uma folha de sprites (vários quadros de uma animação).', pxQw: 'Largura de cada quadro da animação.', pxQh: 'Altura de cada quadro da animação.',
   pxFps: 'Velocidade da animação (quadros por segundo).', pxLinha: 'Qual linha da folha é a animação.', pxTocar: 'Toca a animação.',

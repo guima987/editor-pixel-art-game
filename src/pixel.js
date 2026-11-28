@@ -23,7 +23,9 @@ const FERR_PIXEL = [
   ['mover', 'Mover', 'V'], ['distorcer', 'Distorcer', 'D'], ['sombreado', 'Sombrear', 'S'], ['carimbo', 'Pincel da seleção', 'T'], ['varinha', 'Varinha', 'W'], ['laco', 'Laço', 'Q'], ['pontilhado', 'Pontilhado', 'N'], ['degrade', 'Degradê', 'F'], ['mao', 'Mover tela', 'H'],
 ];
 // Fundo xadrez atrás da arte (duas cores) e grade (cor e opacidade). Padrão de fábrica e o padrão de quem usa.
-const VIS_FABRICA = { fundo: '#cfcfcf', fundo2: '#a6a6a6', gradeCor: '#000000', grade: 0.5 };
+const VIS_FABRICA = { fundo: '#cfcfcf', fundo2: '#a6a6a6', gradeCor: '#000000', grade: 0.5, gradeEsp: 1, gradeTam: 16, gradeGCor: '#f2b33d', gradeG: 0.6, gradeGEsp: 2, alcaCor: '#ff2bd6' };
+const CHAVES_VIS = Object.keys(VIS_FABRICA);
+const visAtual = () => Object.fromEntries(CHAVES_VIS.map((k) => [k, px[k]]));
 const lerVis = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 Object.assign(px, VIS_FABRICA, lerVis('editorpx:visPadrao') || {}, lerVis('editorpx:vis') || {});
 let padraoFundo = null, chaveFundo = '';
@@ -38,10 +40,15 @@ function pintarFundo(g, x, y, w, h, zoom = 8) {
   }
   g.save(); g.translate(x, y); g.fillStyle = padraoFundo; g.fillRect(0, 0, w, h); g.restore();
 }
+// Guarda sem reescrever o campo que está sendo digitado.
+function mostrarVisSemCampo() { try { localStorage.setItem('editorpx:vis', JSON.stringify(visAtual())); } catch { /* sem armazenamento */ } }
 function mostrarVis() {
   $('pxFundo').value = px.fundo; $('pxFundo2').value = px.fundo2; $('pxGradeCor').value = px.gradeCor;
   $('pxGrade').value = Math.round(px.grade * 100); $('pxGradeTxt').textContent = Math.round(px.grade * 100) + '%';
-  try { localStorage.setItem('editorpx:vis', JSON.stringify({ fundo: px.fundo, fundo2: px.fundo2, gradeCor: px.gradeCor, grade: px.grade })); } catch { /* sem armazenamento */ }
+  $('pxGradeEsp').value = px.gradeEsp; $('pxGradeTam').value = px.gradeTam; $('pxGradeGCor').value = px.gradeGCor;
+  $('pxGradeG').value = Math.round(px.gradeG * 100); $('pxGradeGTxt').textContent = Math.round(px.gradeG * 100) + '%'; $('pxGradeGEsp').value = px.gradeGEsp;
+  $('pxAlcaCor').value = px.alcaCor;
+  try { localStorage.setItem('editorpx:vis', JSON.stringify(visAtual())); } catch { /* sem armazenamento */ }
 }
 const rgbaDe = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 const docAtivo = () => px.docs.find((d) => d.id === px.ativo) || null;
@@ -321,8 +328,8 @@ function montarOpcoesPixel() {
   }
   if (usa('lapis', 'pincel', 'borracha')) linha('<span class="dica">Shift+clique: linha reta desde o último ponto · Alt: pega a cor · [ e ]: tamanho</span>');
   if (usa('retangulo', 'elipse', 'triangulo')) { const d = linha(`<label><input type="checkbox" id="optPxCheio" ${px.preenchido ? 'checked' : ''}> Preenchido</label>`); d.querySelector('input').onchange = (e) => { px.preenchido = e.target.checked; }; }
-  if (usa('distorcer')) linha('<span class="dica">Arraste os cantos (quadrados) ou o meio de uma aresta. Enter aplica; Esc desfaz.</span>');
-  if (usa('mover')) linha('<span class="dica">Arraste a seleção. Ctrl+V cola como camada solta: arraste e aperte Enter (ou clique fora) para fixar.</span>');
+  if (usa('distorcer')) linha('<span class="dica">Arraste um canto ou o meio de uma aresta. Shift no canto: aumenta mantendo a proporção. Alt: o lado oposto acompanha (centro fixo). Enter aplica; Esc desfaz.</span>');
+  if (usa('mover')) linha('<span class="dica">Arraste a seleção para mover. Puxe os quadrados dos cantos ou das arestas para mudar o tamanho: Shift mantém a proporção, Alt mantém o centro. Enter aplica; Esc desfaz.</span>');
   if (usa('selRet', 'selCirc')) linha('<span class="dica">Ctrl+A seleciona tudo, Esc tira a seleção. Ctrl+C, Ctrl+X, Ctrl+V, Delete.</span>');
   if (usa('selPixel')) {
     const d = linha(`<button data-m="1" class="${px.selModo ? 'ativo' : ''}" title="Os pixels clicados entram na seleção">＋ Pôr</button><button data-m="0" class="${px.selModo ? '' : 'ativo'}" title="Os pixels clicados saem da seleção">− Tirar</button>`);
@@ -375,8 +382,16 @@ function quadroPixel() {
     const img = d.quad ? distorcida(d.flut, d.quad) : d.flut, [c, cg] = canvasDe(img.w, img.h);
     cg.putImageData(new ImageData(new Uint8ClampedArray(img.dados), img.w, img.h), 0, 0); g.drawImage(c, img.x, img.y);
     g.strokeStyle = '#4aa3ff'; g.lineWidth = p1; g.setLineDash([3 * p1, 2 * p1]);
-    if (d.quad) { g.beginPath(); d.quad.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); g.setLineDash([]); g.fillStyle = '#4aa3ff'; for (const [x, y] of alcas(d)) g.fillRect(x - 3 * p1, y - 3 * p1, 6 * p1, 6 * p1); }
-    else { g.strokeRect(img.x, img.y, img.w, img.h); g.setLineDash([]); }
+    if (d.quad) { g.beginPath(); d.quad.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); }
+    else g.strokeRect(img.x, img.y, img.w, img.h);
+    g.setLineDash([]);
+    // Alças nos cantos e no meio das arestas: cor forte (escolhida em Visualização) com contorno preto e branco.
+    if (usaFerr('mover', 'distorcer')) for (const [x, y] of alcas(d)) {
+      const r = 5 * p1;
+      g.fillStyle = '#000'; g.fillRect(x - r - p1, y - r - p1, 2 * r + 2 * p1, 2 * r + 2 * p1);
+      g.fillStyle = '#fff'; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      g.fillStyle = px.alcaCor; g.fillRect(x - r + p1, y - r + p1, 2 * r - 2 * p1, 2 * r - 2 * p1);
+    }
   }
   if (px.arr?.f === 'laco' && px.arr.pts.length > 1) { g.strokeStyle = '#ffffff'; g.lineWidth = p1; g.setLineDash([2 * p1, 2 * p1]); g.beginPath(); px.arr.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]); }
   if (px.arr?.f === 'degrade') { const a = px.arr; g.strokeStyle = '#f2b33d'; g.lineWidth = p1; g.beginPath(); g.moveTo(a.x0 + 0.5, a.y0 + 0.5); g.lineTo(a.x1 + 0.5, a.y1 + 0.5); g.stroke(); g.fillStyle = '#f2b33d'; g.fillRect(a.x0, a.y0, 1, 1); g.fillRect(a.x1, a.y1, 1, 1); }
@@ -384,11 +399,16 @@ function quadroPixel() {
   if (px.arr?.previa) { const c = px.cor[px.arr.botao]; g.fillStyle = c[3] ? `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0.35, c[3] / 255)})` : 'rgba(255,255,255,0.4)'; for (const [x0, y0] of px.arr.previa) for (const [x, y] of (px.arr.f.startsWith('sel') ? [[x0, y0]] : pontosSim(d, x0, y0))) g.fillRect(x, y, 1, 1); }
   // Grade
   if (px.grade > 0 && d.cam.z >= 4) {
-    g.strokeStyle = rgbaDe(px.gradeCor, px.grade); g.lineWidth = p1; g.beginPath();
+    g.strokeStyle = rgbaDe(px.gradeCor, px.grade); g.lineWidth = p1 * px.gradeEsp; g.beginPath();
     for (let x = 0; x <= d.w; x++) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y++) { g.moveTo(0, y); g.lineTo(d.w, y); }
     g.stroke();
-    const G = px.gradeTam;
-    if (G && (d.w > G || d.h > G)) { g.strokeStyle = `rgba(242,179,61,${Math.min(1, px.grade * 1.2)})`; g.beginPath(); for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); } g.stroke(); }
+  }
+  // Grade grande: a cada tantos pixels (qualquer valor), com cor, opacidade e espessura próprias; aparece em qualquer zoom.
+  const G = Math.floor(px.gradeTam);
+  if (G >= 2 && px.gradeG > 0 && (d.w > G || d.h > G)) {
+    g.strokeStyle = rgbaDe(px.gradeGCor, px.gradeG); g.lineWidth = p1 * px.gradeGEsp; g.beginPath();
+    for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); }
+    g.stroke();
   }
   // Seleção (formigas)
   if (d.sel) {
@@ -421,7 +441,31 @@ function quadroPixel() {
   const c = px.mouse.x >= 0 && px.mouse.x < d.w && px.mouse.y >= 0 && px.mouse.y < d.h ? pegar(d, px.mouse.x, px.mouse.y) : null;
   $('rodapePixel').textContent = `${d.w}×${d.h} · ${px.mouse.x},${px.mouse.y}${c ? ` · ${hex(c)} α${c[3]}` : ''} · zoom ${Math.round(d.cam.z * 100)}%${d.sel ? ` · seleção ${d.sel.w}×${d.sel.h}` : ''}`;
 }
-function alcas(d) { const q = d.quad, m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return [...q, m(q[0], q[1]), m(q[1], q[2]), m(q[2], q[3]), m(q[3], q[0])]; }
+const usaFerr = (...f) => f.includes(px.esq) || f.includes(px.dir);
+// Quadrilátero da camada solta: o da distorção ou, sem ela, o retângulo da camada.
+const quadDe = (d) => d.quad || (d.flut ? [[d.flut.x, d.flut.y], [d.flut.x + d.flut.w, d.flut.y], [d.flut.x + d.flut.w, d.flut.y + d.flut.h], [d.flut.x, d.flut.y + d.flut.h]] : null);
+function alcaEm(d, p) { const a = alcas(d); if (!a.length) return -1; let k = -1, m = 9 / d.cam.z + 0.5; a.forEach(([x, y], i) => { const dd = Math.hypot(x - p.fx, y - p.fy); if (dd < m) { m = dd; k = i; } }); return k; }
+// Redimensionar pela alça k (0-3 cantos tl,tr,br,bl; 4-7 arestas topo,dir,base,esq). Shift: mantém a proporção; Alt: centro fixo.
+function escalarQuad(q0, k, dx, dy, shift, alt) {
+  const xs = q0.map((v) => v[0]), ys = q0.map((v) => v[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0 || 1, h = y1 - y0 || 1;
+  const L = [0, 3, 7].includes(k), R = [1, 2, 5].includes(k), T = [0, 1, 4].includes(k), B = [2, 3, 6].includes(k);
+  let nx0 = x0, nx1 = x1, ny0 = y0, ny1 = y1;
+  if (L) { nx0 += dx; if (alt) nx1 -= dx; } if (R) { nx1 += dx; if (alt) nx0 -= dx; }
+  if (T) { ny0 += dy; if (alt) ny1 -= dy; } if (B) { ny1 += dy; if (alt) ny0 -= dy; }
+  if (shift) {
+    // Proporção: o eixo que mais mudou manda; o outro acompanha (preso ao lado oposto, ou ao centro com Alt).
+    let s = Math.abs(nx1 - nx0) / w, sy = Math.abs(ny1 - ny0) / h;
+    if (k >= 4) s = k % 2 ? s : sy; else s = Math.max(s, sy);
+    const nw = w * s, nh = h * s, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (alt || k === 4 || k === 6) { nx0 = cx - nw / 2; nx1 = cx + nw / 2; } else if (L) { nx1 = x1; nx0 = x1 - nw; } else { nx0 = x0; nx1 = x0 + nw; }
+    if (alt || k === 5 || k === 7) { ny0 = cy - nh / 2; ny1 = cy + nh / 2; } else if (T) { ny1 = y1; ny0 = y1 - nh; } else { ny0 = y0; ny1 = y0 + nh; }
+  }
+  const sx = (nx1 - nx0) / w, sy = (ny1 - ny0) / h;
+  return q0.map(([x, y]) => [Math.round(nx0 + (x - x0) * sx), Math.round(ny0 + (y - y0) * sy)]);
+}
+function alcas(d) { const q = quadDe(d); if (!q) return [];
+  const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return [...q, m(q[0], q[1]), m(q[1], q[2]), m(q[2], q[3]), m(q[3], q[0])]; }
 
 // --- mouse na pintura
 const noPx = (e, d) => { const r = cvX.getBoundingClientRect(); const x = d.cam.x + (e.clientX - r.left) / d.cam.z, y = d.cam.y + (e.clientY - r.top) / d.cam.z; return { fx: x, fy: y, x: Math.floor(x), y: Math.floor(y) }; };
@@ -448,13 +492,15 @@ cvX.addEventListener('pointerdown', (e) => {
     montarFerramentasPixel(); montarOpcoesPixel(); return;
   }
   if (f === 'distorcer' && d.quad) {
-    const a = alcas(d), k = a.findIndex(([x, y]) => Math.hypot(x - p.fx, y - p.fy) < 6 / d.cam.z + 0.5);
+    const k = alcaEm(d, p);
     if (k >= 0) { px.arr = { f, botao, alca: k, x0: p.fx, y0: p.fy, q0: d.quad.map((v) => [...v]) }; return; }
     guardarPx(d); fixarFlut(d); return;
   }
   if (f === 'mover') {
+    // Com a camada solta: as alças redimensionam (Shift mantém a proporção, Alt mantém o centro); o resto move.
+    if (d.flut) { const k = alcaEm(d, p); if (k >= 0) { px.arr = { f: 'escala', botao, alca: k, x0: p.fx, y0: p.fy, q0: quadDe(d).map((v) => [...v]) }; return; } }
     if (!d.flut) { if (!d.sel) return; guardarPx(d); const img = recortarSel(d, true); iniciarFlut(d, img, img.x, img.y); d.sel = null; atualizarCv(d); }
-    px.arr = { f, botao, x0: p.x, y0: p.y, fx0: d.flut.x, fy0: d.flut.y }; return;
+    px.arr = { f, botao, x0: p.x, y0: p.y, fx0: d.flut.x, fy0: d.flut.y, q0: d.quad?.map((v) => [...v]) }; return;
   }
   if (d.flut) { guardarPx(d); fixarFlut(d); }
   if (f === 'selRet' || f === 'selCirc') { px.arr = { f, botao, x0: p.x, y0: p.y, ctrl: temCtrl(e) }; return; }
@@ -505,11 +551,16 @@ cvX.addEventListener('pointermove', (e) => {
   else if (a.f === 'selRet') a.previa = retPts(a.x0, a.y0, p.x, p.y, false);
   else if (a.f === 'selCirc') a.previa = elipsePts(a.x0, a.y0, p.x, p.y, false);
   else if (a.f === 'selPixel') { for (const [x, y] of linhaPts(a.ux, a.uy, p.x, p.y)) marcarPixelSel(d, x, y, a.v); a.ux = p.x; a.uy = p.y; }
-  else if (a.f === 'mover' && d.flut) { d.flut.x = a.fx0 + p.x - a.x0; d.flut.y = a.fy0 + p.y - a.y0; }
+  else if (a.f === 'mover' && d.flut) { const mx = p.x - a.x0, my = p.y - a.y0; d.flut.x = a.fx0 + mx; d.flut.y = a.fy0 + my; if (a.q0) d.quad = a.q0.map(([x, y]) => [x + mx, y + my]); }
+  else if (a.f === 'escala' && d.flut) d.quad = escalarQuad(a.q0, a.alca, Math.round(p.fx - a.x0), Math.round(p.fy - a.y0), e.shiftKey, e.altKey);
   else if (a.f === 'distorcer') {
     const dx = p.fx - a.x0, dy = p.fy - a.y0, q = a.q0.map((v) => [...v]);
+    // Shift no canto: redimensiona mantendo a proporção. Alt: o lado oposto anda ao contrário (centro fixo).
+    if (e.shiftKey && a.alca < 4) { d.quad = escalarQuad(a.q0, a.alca, Math.round(dx), Math.round(dy), true, e.altKey); return; }
     const mexe = a.alca < 4 ? [a.alca] : [[0, 1], [1, 2], [2, 3], [3, 0]][a.alca - 4];
+    const oposto = a.alca < 4 ? [(a.alca + 2) % 4] : [[2, 3], [3, 0], [0, 1], [1, 2]][a.alca - 4];
     for (const k of mexe) { q[k][0] = Math.round(a.q0[k][0] + dx); q[k][1] = Math.round(a.q0[k][1] + dy); }
+    if (e.altKey) for (const k of oposto) { q[k][0] = Math.round(a.q0[k][0] - dx); q[k][1] = Math.round(a.q0[k][1] - dy); }
     d.quad = q;
   }
 });
@@ -589,10 +640,15 @@ $('pxFundo').oninput = (e) => { px.fundo = e.target.value; mostrarVis(); };
 $('pxFundo2').oninput = (e) => { px.fundo2 = e.target.value; mostrarVis(); };
 $('pxGradeCor').oninput = (e) => { px.gradeCor = e.target.value; mostrarVis(); };
 $('pxGrade').oninput = (e) => { px.grade = +e.target.value / 100; mostrarVis(); };
+$('pxGradeEsp').oninput = (e) => { px.gradeEsp = clamp(+e.target.value || 1, 1, 8); mostrarVis(); };
+$('pxGradeGCor').oninput = (e) => { px.gradeGCor = e.target.value; mostrarVis(); };
+$('pxGradeG').oninput = (e) => { px.gradeG = +e.target.value / 100; mostrarVis(); };
+$('pxGradeGEsp').oninput = (e) => { px.gradeGEsp = clamp(+e.target.value || 1, 1, 8); mostrarVis(); };
+$('pxAlcaCor').oninput = (e) => { px.alcaCor = e.target.value; mostrarVis(); };
 $('pxVisPadrao').onclick = () => { Object.assign(px, VIS_FABRICA, lerVis('editorpx:visPadrao') || {}); mostrarVis(); toast('Fundo e grade voltaram ao padrão.'); };
 $('pxVisSalvar').onclick = () => {
-  try { localStorage.setItem('editorpx:visPadrao', JSON.stringify({ fundo: px.fundo, fundo2: px.fundo2, gradeCor: px.gradeCor, grade: px.grade })); } catch { /* sem armazenamento */ }
-  toast('Pronto: estas cores do fundo e da grade agora são o seu padrão.');
+  try { localStorage.setItem('editorpx:visPadrao', JSON.stringify(visAtual())); } catch { /* sem armazenamento */ }
+  toast('Pronto: o fundo, as grades e a cor das alças agora são o seu padrão.');
 };
 mostrarVis();
 $('cor1').onclick = () => definirCor(0, px.cor[0]);
@@ -947,7 +1003,7 @@ export const artesNaoSalvas = () => px.docs.some((d) => d.sujo);
 export { montarCamadasPx };
 
 // --- visualização: grade grande, modo ladrilho, guias
-$('pxGradeTam').onchange = (e) => { px.gradeTam = +e.target.value; };
+$('pxGradeTam').oninput = (e) => { px.gradeTam = Math.max(0, Math.floor(+e.target.value || 0)); mostrarVisSemCampo(); };
 $('pxLadrilho').onchange = (e) => { px.ladrilho = e.target.checked; };
 function novaGuia(eixo) { const d = docAtivo(); if (!d) return; d.guias ||= { v: [], h: [] }; d.guias[eixo].push(Math.round((eixo === 'v' ? d.w : d.h) / 2)); toast('Guia nova no meio. Arraste com Mover tela (H) ou segurando Espaço; para fora da arte apaga.'); }
 $('pxGuiaV').onclick = () => novaGuia('v');
