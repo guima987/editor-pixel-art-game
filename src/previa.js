@@ -69,6 +69,13 @@ export function abrirPrevia() {
   }
 }
 $('pvFechar').onclick = () => { el.hidden = true; };
+// Botão ☰: oculta/mostra a barra de opções da prévia (fica lembrado).
+function barraPrevia(mostrar) {
+  el.classList.toggle('sem-barra', !mostrar); $('pvOpcoes').setAttribute('aria-pressed', String(mostrar));
+  try { localStorage.setItem('editorpx:previaBarra', mostrar ? '1' : '0'); } catch { /* sem armazenamento */ }
+}
+$('pvOpcoes').onclick = () => barraPrevia(el.classList.contains('sem-barra'));
+try { if (localStorage.getItem('editorpx:previaBarra') === '0') barraPrevia(false); } catch { /* sem armazenamento */ }
 
 // ------------------------------------------------------------ controles
 function montarControles() {
@@ -352,7 +359,7 @@ function quadroMuro() {
   else if (!e) info += ` · a folha precisa ser o modelo (112 px de largura) ou dividir em 4 × 4 (esta tem ${im.width} × ${im.height})`;
   else info += ` · ${e.modelo ? 'modelo desenhado' : 'grade 4 × 4'}, muro de ${e.T} × ${e.H}${a && !muro.folha ? ` · ${a.nome}` : ''}`;
   if (e && muro.sob >= 0 && muro.grade[muro.sob]) { const m = mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML)), [cx, cy] = e.cel(m); info += ` · peça ${nomeEncaixe(m)} (${e.modelo ? 'ladrilho' : 'coluna'} ${cx + 1}, linha ${cy + 1})`; }
-  $('pvInfo').textContent = info;
+  if ($('pvInfo').textContent !== info) { $('pvInfo').textContent = info; $('pvInfo').title = info; }
 }
 const celulaMuro = (e) => {
   const r = mcv.getBoundingClientRect(), enc = encaixeDe(folhaMuro()), T = enc ? enc.T : 16;

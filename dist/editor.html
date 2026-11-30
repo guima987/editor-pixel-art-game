@@ -183,7 +183,13 @@ canvas.mp-folha { width: 100%; height: 300px; background: #0e0f13; border: 1px s
 .previa { position: fixed; z-index: 15; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 12px 40px #0009; resize: both; overflow: hidden; min-width: 260px; min-height: 200px; }
 .previa[hidden] { display: none !important; }
 .pv-cab { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--painel2); cursor: move; user-select: none; border-bottom: 1px solid var(--borda); }
-.pv-cab button { padding: 2px 8px; font-size: 12px; }
+.pv-cab button { padding: 2px 8px; font-size: 12px; flex: none; }
+.pv-cab b { flex: none; }
+/* O texto da prévia muda ao passar o mouse: uma linha só, cortada com reticências, para a janela não pular. */
+#pvInfo { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-cab { flex-wrap: nowrap; }
+.previa.sem-barra .pv-barra { display: none; }
+#pvOpcoes[aria-pressed="false"] { opacity: .6; }
 .pv-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pv-corpo[hidden] { display: none !important; }
 .pv-barra { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--borda); }
@@ -781,7 +787,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
   <div class="grupo" style="padding:12px"><p style="margin:0">A arte <b id="fecharNome"></b> tem mudanças que ainda não foram salvas. O que deseja fazer?</p></div>
   <div class="pe"><button id="fecharVoltar">Continuar editando</button><span style="flex:1"></span><button id="fecharSem" class="perigo">Fechar sem salvar</button><button class="primario" id="fecharSalvar">Salvar e fechar</button></div></div></div>
 <div class="previa" id="previa" hidden role="dialog" aria-label="Prévia ao vivo">
-  <div class="pv-cab" id="pvCab"><b>Prévia ao vivo</b><button id="pvAbaCena" class="ativo">Cena</button><button id="pvAbaJogo">No jogo</button><button id="pvAbaMuro" title="Teste de encaixe automático: desenhe muralhas (ou cercas) com a folha de 16 peças aberta">Muralha</button><span class="dica" id="pvInfo"></span><span style="flex:1"></span><button id="pvFechar" aria-label="Fechar prévia">✕</button></div>
+  <div class="pv-cab" id="pvCab"><b>Prévia ao vivo</b><button id="pvAbaCena" class="ativo" title="Cena: esquerdo move as peças, roda dá zoom, roda apertada ou direito arrasta a vista, setas movem 1 px (Shift: 16)">Cena</button><button id="pvAbaJogo">No jogo</button><button id="pvAbaMuro" title="Teste de encaixe automático: com a folha da muralha aberta, esquerdo põe muralha, direito tira, roda dá zoom, roda apertada arrasta a vista">Muralha</button><span class="dica" id="pvInfo"></span><button id="pvOpcoes" title="Mostrar ou ocultar as opções da prévia (a barra de cima)" aria-pressed="true">☰</button><button id="pvFechar" aria-label="Fechar prévia">✕</button></div>
   <div class="pv-corpo" id="pvCena">
     <div class="pv-barra">
       <select id="pvFundo" aria-label="Fundo"></select><input type="color" id="pvCor" aria-label="Cor do fundo">
@@ -791,7 +797,6 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <button id="pvTirar" title="Tira a peça escolhida (Delete)">Tirar</button><button id="pvVer" title="Mostrar tudo">Ver tudo</button><button id="pvLimpar">Limpar</button>
     </div>
     <canvas id="pvCv" tabindex="0" aria-label="Cena da prévia"></canvas>
-    <span class="pv-dica dica">Esquerdo: mover peças · roda: zoom · roda apertada ou direito: arrastar a vista · setas: 1 px (Shift: 16)</span>
   </div>
   <div class="pv-corpo" id="pvMuro" hidden>
     <div class="pv-barra">
@@ -800,7 +805,6 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <label class="dica"><input type="checkbox" id="pvMuroNomes"> Nomes</label><label class="dica"><input type="checkbox" id="pvMuroPe"> Pé</label><label class="dica" title="Contorno das 16 peças e a linha do pé desenhados na arte aberta"><input type="checkbox" id="pvMuroGuia" checked> Guia na arte</label>
     </div>
     <canvas id="pvMuroCv" tabindex="0" aria-label="Canteiro de teste das muralhas"></canvas>
-    <span class="pv-dica dica" id="pvMuroDica">Esquerdo: pôr muralha · direito: tirar · roda: zoom · roda apertada: arrastar a vista. Cada ladrilho escolhe a peça pelos vizinhos (C cima, D direita, B baixo, E esquerda).</span>
   </div>
   <div class="pv-corpo" id="pvJogo" hidden>
     <div class="pv-barra"><select id="pvTela" aria-label="Tela do jogo"></select><button id="pvRecarregar">Recarregar o jogo</button><span class="dica">As artes abertas aparecem no jogo enquanto você pinta.</span></div>
@@ -2712,6 +2716,13 @@ function abrirPrevia() {
   }
 }
 $('pvFechar').onclick = () => { el.hidden = true; };
+// Botão ☰: oculta/mostra a barra de opções da prévia (fica lembrado).
+function barraPrevia(mostrar) {
+  el.classList.toggle('sem-barra', !mostrar); $('pvOpcoes').setAttribute('aria-pressed', String(mostrar));
+  try { localStorage.setItem('editorpx:previaBarra', mostrar ? '1' : '0'); } catch { /* sem armazenamento */ }
+}
+$('pvOpcoes').onclick = () => barraPrevia(el.classList.contains('sem-barra'));
+try { if (localStorage.getItem('editorpx:previaBarra') === '0') barraPrevia(false); } catch { /* sem armazenamento */ }
 
 // ------------------------------------------------------------ controles
 function montarControles() {
@@ -2995,7 +3006,7 @@ function quadroMuro() {
   else if (!e) info += ` · a folha precisa ser o modelo (112 px de largura) ou dividir em 4 × 4 (esta tem ${im.width} × ${im.height})`;
   else info += ` · ${e.modelo ? 'modelo desenhado' : 'grade 4 × 4'}, muro de ${e.T} × ${e.H}${a && !muro.folha ? ` · ${a.nome}` : ''}`;
   if (e && muro.sob >= 0 && muro.grade[muro.sob]) { const m = mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML)), [cx, cy] = e.cel(m); info += ` · peça ${nomeEncaixe(m)} (${e.modelo ? 'ladrilho' : 'coluna'} ${cx + 1}, linha ${cy + 1})`; }
-  $('pvInfo').textContent = info;
+  if ($('pvInfo').textContent !== info) { $('pvInfo').textContent = info; $('pvInfo').title = info; }
 }
 const celulaMuro = (e) => {
   const r = mcv.getBoundingClientRect(), enc = encaixeDe(folhaMuro()), T = enc ? enc.T : 16;
