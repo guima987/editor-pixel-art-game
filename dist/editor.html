@@ -267,6 +267,13 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 .so-item { display: grid; grid-template-columns: auto 1fr; gap: 0 6px; align-items: center; padding: 4px; border-radius: 5px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
 .so-item:hover { background: var(--painel2); }
 .so-item.ativo { border-color: var(--acento); }
+.so-vol-cartao { grid-column: 1 / -1; }
+.so-vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 14px; max-height: 46vh; overflow-y: auto; margin: 6px 0 8px; }
+.so-vol { display: grid; grid-template-columns: auto 92px 1fr 44px; gap: 6px; align-items: center; font-size: 12px; padding: 2px 4px; border-radius: 5px; }
+.so-vol.mudou { background: var(--painel2); }
+.so-vol span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-vol b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.so-vol input[type=range] { width: 100%; min-width: 0; }
 .so-item small { grid-column: 2; color: var(--fraco); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ar-previa { margin: 10px 0; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .ar-previa pre { max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; font: 11px var(--mono); white-space: pre-wrap; width: 100%; }
@@ -679,6 +686,11 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
     <aside class="esq"><div class="grupo"><h3>Sons do jogo</h3><input type="text" id="soBusca" placeholder="Buscar som…"><div class="so-lista" id="soLista"></div><span class="dica">▶ ouve. Clique no nome para escolher.</span></div></aside>
     <div class="dados-centro">
       <div class="cartoes" style="margin:0">
+        <div class="cartao so-vol-cartao"><h2>Volume de cada efeito</h2>
+          <p class="dica" id="soVolInfo">Abra um projeto.</p>
+          <div class="so-vols" id="soVols"></div>
+          <div class="linha"><button class="primario" id="soVolSalvar" disabled>Salvar volumes</button><button id="soVolDesfazer" disabled>Desfazer mudanças</button><span class="dica" id="soVolEstado"></span></div>
+        </div>
         <div class="cartao"><h2>Escolhido</h2><p><code id="soAtual"></code></p>
           <div class="linha"><button id="soOuvir">▶ Ouvir</button><button id="soTrocar" title="Troca pelo arquivo do seu computador">Trocar por arquivo…</button><button id="soBaixar">Baixar</button><input type="file" id="soArquivo" accept="audio/*" hidden></div></div>
         <div class="cartao"><h2>Gerar efeito no ElevenLabs</h2><p>Só efeitos sonoros (cliques, golpes, passos, ambiente). Gasta créditos da sua conta.</p>
@@ -6374,6 +6386,70 @@ $('soSalvarGerado').onclick = async () => {
     atual = c; montarLista(); mostrar(); toast(`Salvo: ${c}`);
   } catch (e) { toast('Não deu para salvar: ' + e.message); }
 };
+// --- volume de cada efeito: um arquivo .json do jogo (editor.json → "volumes", padrão editor/sons.json)
+//   { "escalaJogo": 0.18, "volumes": { "martelo": 0.5, … } }  — o nome é o do arquivo sem a extensão.
+//   "Ouvir" toca no volume escolhido, para comparar um efeito com o outro.
+let vols = null, volsOrig = null, escalaJogo = 1, arqVols = '';
+window.addEventListener('projeto-pixel', () => lerVolumes());
+async function lerVolumes() {
+  vols = null; arqVols = (projeto?.cfg?.volumes) || 'editor/sons.json';
+  if (!projeto) return mostrarVolumes();
+  try {
+    if (projeto.arquivos.some((a) => a.caminho === arqVols)) {
+      const d = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(arqVols)));
+      vols = { ...(d.volumes || {}) }; escalaJogo = +d.escalaJogo || 1; volsOrig = d;
+    } else { vols = {}; volsOrig = { volumes: {} }; escalaJogo = 1; }
+  } catch (e) { toast('Não deu para ler os volumes: ' + e.message); vols = {}; volsOrig = { volumes: {} }; }
+  // Todo som do projeto entra na lista (os que o arquivo não tem começam em 60%).
+  for (const c of projeto.arquivos.map((a) => a.caminho).filter(ehSom)) { const n = nomeSom(c); if (!(n in vols)) vols[n] = 0.6; }
+  mostrarVolumes();
+}
+const nomeSom = (c) => c.split('/').pop().replace(/\.[^.]+$/, '');
+const caminhoDe = (n) => projeto.arquivos.map((a) => a.caminho).find((c) => ehSom(c) && nomeSom(c) === n);
+function mudouAlgo() { return vols && Object.entries(vols).some(([n, v]) => v !== (volsOrig.volumes?.[n] ?? 0.6)); }
+function mostrarVolumes() {
+  const box = $('soVols');
+  if (!vols) { box.innerHTML = ''; $('soVolInfo').textContent = 'Abra um projeto.'; return; }
+  const q = $('soBusca').value.trim().toLowerCase();
+  const nomes = Object.keys(vols).filter((n) => caminhoDe(n) && (!q || n.includes(q))).sort();
+  $('soVolInfo').textContent = `${nomes.length} efeitos · ${arqVols}${projeto.arquivos.some((a) => a.caminho === arqVols) ? '' : ' (será criado ao salvar)'}. ▶ toca no volume escolhido, para comparar os efeitos.`;
+  box.innerHTML = nomes.map((n) => {
+    const v = vols[n], mudou = v !== (volsOrig.volumes?.[n] ?? 0.6);
+    return `<div class="so-vol ${mudou ? 'mudou' : ''}"><button class="mini" data-vtocar="${escHtml(n)}" title="Ouvir no volume escolhido">▶</button><span title="${escHtml(caminhoDe(n))}">${escHtml(n)}</span><input type="range" min="0" max="150" step="5" value="${Math.round(v * 100)}" data-vol="${escHtml(n)}" aria-label="Volume de ${escHtml(n)}"><b>${Math.round(v * 100)}%</b></div>`;
+  }).join('');
+  const m = mudouAlgo(); $('soVolSalvar').disabled = $('soVolDesfazer').disabled = !m;
+  $('soVolEstado').textContent = m ? 'Há mudanças não salvas.' : '';
+}
+async function ouvirNoVolume(n) {
+  const c = caminhoDe(n); if (!c) return;
+  try {
+    const b = await projeto.fonte.ler(c), ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ac.decodeAudioData(b.slice().buffer), src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = buf; g.gain.value = Math.min(1.5, vols[n]); // o volume escolhido (no jogo ainda passa pelas Opções do jogador)
+    src.connect(g).connect(ac.destination); src.start(); src.onended = () => ac.close();
+  } catch (e) { toast('Não deu para tocar: ' + e.message); }
+}
+$('soVols').addEventListener('input', (e) => {
+  const r = e.target.closest('[data-vol]'); if (!r) return;
+  vols[r.dataset.vol] = +r.value / 100; r.nextElementSibling.textContent = r.value + '%';
+  r.parentElement.classList.toggle('mudou', vols[r.dataset.vol] !== (volsOrig.volumes?.[r.dataset.vol] ?? 0.6));
+  const m = mudouAlgo(); $('soVolSalvar').disabled = $('soVolDesfazer').disabled = !m; $('soVolEstado').textContent = m ? 'Há mudanças não salvas.' : '';
+});
+$('soVols').addEventListener('change', (e) => { const r = e.target.closest('[data-vol]'); if (r) ouvirNoVolume(r.dataset.vol); });
+$('soVols').addEventListener('click', (e) => { const t = e.target.closest('[data-vtocar]'); if (t) ouvirNoVolume(t.dataset.vtocar); });
+$('soBusca').addEventListener('input', mostrarVolumes);
+$('soVolDesfazer').onclick = () => { vols = { ...(volsOrig.volumes || {}) }; lerVolumes(); };
+$('soVolSalvar').onclick = async () => {
+  const d = { ...volsOrig, escalaJogo: volsOrig.escalaJogo ?? escalaJogo, volumes: Object.fromEntries(Object.entries(vols).sort(([a], [b]) => a.localeCompare(b)).map(([n, v]) => [n, +v.toFixed(2)])) };
+  try {
+    $('soVolSalvar').disabled = true; $('soVolEstado').textContent = 'Salvando…';
+    await projeto.fonte.gravar(arqVols, JSON.stringify(d, null, 1) + '\n', 'Editor: volume dos efeitos sonoros');
+    if (!projeto.arquivos.some((a) => a.caminho === arqVols)) projeto.arquivos.push({ caminho: arqVols, tamanho: 0 });
+    volsOrig = d; mostrarVolumes(); toast('Volumes salvos. O jogo usa na próxima montagem.');
+  } catch (e) { toast('Não deu para salvar: ' + e.message); mostrarVolumes(); }
+};
+window.addEventListener('beforeunload', (e) => { if (mudouAlgo()) { e.preventDefault(); e.returnValue = ''; } });
+
 registrar([{ id: 'so.aba', grupo: 'Sons', nome: 'Sons do jogo: ouvir, trocar, gerar efeito', fazer: () => $('abaSons').click() }]);
 
 return {  };

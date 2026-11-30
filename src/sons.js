@@ -64,4 +64,68 @@ $('soSalvarGerado').onclick = async () => {
     atual = c; montarLista(); mostrar(); toast(`Salvo: ${c}`);
   } catch (e) { toast('Não deu para salvar: ' + e.message); }
 };
+// --- volume de cada efeito: um arquivo .json do jogo (editor.json → "volumes", padrão editor/sons.json)
+//   { "escalaJogo": 0.18, "volumes": { "martelo": 0.5, … } }  — o nome é o do arquivo sem a extensão.
+//   "Ouvir" toca no volume escolhido, para comparar um efeito com o outro.
+let vols = null, volsOrig = null, escalaJogo = 1, arqVols = '';
+window.addEventListener('projeto-pixel', () => lerVolumes());
+async function lerVolumes() {
+  vols = null; arqVols = (projeto?.cfg?.volumes) || 'editor/sons.json';
+  if (!projeto) return mostrarVolumes();
+  try {
+    if (projeto.arquivos.some((a) => a.caminho === arqVols)) {
+      const d = JSON.parse(new TextDecoder().decode(await projeto.fonte.ler(arqVols)));
+      vols = { ...(d.volumes || {}) }; escalaJogo = +d.escalaJogo || 1; volsOrig = d;
+    } else { vols = {}; volsOrig = { volumes: {} }; escalaJogo = 1; }
+  } catch (e) { toast('Não deu para ler os volumes: ' + e.message); vols = {}; volsOrig = { volumes: {} }; }
+  // Todo som do projeto entra na lista (os que o arquivo não tem começam em 60%).
+  for (const c of projeto.arquivos.map((a) => a.caminho).filter(ehSom)) { const n = nomeSom(c); if (!(n in vols)) vols[n] = 0.6; }
+  mostrarVolumes();
+}
+const nomeSom = (c) => c.split('/').pop().replace(/\.[^.]+$/, '');
+const caminhoDe = (n) => projeto.arquivos.map((a) => a.caminho).find((c) => ehSom(c) && nomeSom(c) === n);
+function mudouAlgo() { return vols && Object.entries(vols).some(([n, v]) => v !== (volsOrig.volumes?.[n] ?? 0.6)); }
+function mostrarVolumes() {
+  const box = $('soVols');
+  if (!vols) { box.innerHTML = ''; $('soVolInfo').textContent = 'Abra um projeto.'; return; }
+  const q = $('soBusca').value.trim().toLowerCase();
+  const nomes = Object.keys(vols).filter((n) => caminhoDe(n) && (!q || n.includes(q))).sort();
+  $('soVolInfo').textContent = `${nomes.length} efeitos · ${arqVols}${projeto.arquivos.some((a) => a.caminho === arqVols) ? '' : ' (será criado ao salvar)'}. ▶ toca no volume escolhido, para comparar os efeitos.`;
+  box.innerHTML = nomes.map((n) => {
+    const v = vols[n], mudou = v !== (volsOrig.volumes?.[n] ?? 0.6);
+    return `<div class="so-vol ${mudou ? 'mudou' : ''}"><button class="mini" data-vtocar="${escHtml(n)}" title="Ouvir no volume escolhido">▶</button><span title="${escHtml(caminhoDe(n))}">${escHtml(n)}</span><input type="range" min="0" max="150" step="5" value="${Math.round(v * 100)}" data-vol="${escHtml(n)}" aria-label="Volume de ${escHtml(n)}"><b>${Math.round(v * 100)}%</b></div>`;
+  }).join('');
+  const m = mudouAlgo(); $('soVolSalvar').disabled = $('soVolDesfazer').disabled = !m;
+  $('soVolEstado').textContent = m ? 'Há mudanças não salvas.' : '';
+}
+async function ouvirNoVolume(n) {
+  const c = caminhoDe(n); if (!c) return;
+  try {
+    const b = await projeto.fonte.ler(c), ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ac.decodeAudioData(b.slice().buffer), src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = buf; g.gain.value = Math.min(1.5, vols[n]); // o volume escolhido (no jogo ainda passa pelas Opções do jogador)
+    src.connect(g).connect(ac.destination); src.start(); src.onended = () => ac.close();
+  } catch (e) { toast('Não deu para tocar: ' + e.message); }
+}
+$('soVols').addEventListener('input', (e) => {
+  const r = e.target.closest('[data-vol]'); if (!r) return;
+  vols[r.dataset.vol] = +r.value / 100; r.nextElementSibling.textContent = r.value + '%';
+  r.parentElement.classList.toggle('mudou', vols[r.dataset.vol] !== (volsOrig.volumes?.[r.dataset.vol] ?? 0.6));
+  const m = mudouAlgo(); $('soVolSalvar').disabled = $('soVolDesfazer').disabled = !m; $('soVolEstado').textContent = m ? 'Há mudanças não salvas.' : '';
+});
+$('soVols').addEventListener('change', (e) => { const r = e.target.closest('[data-vol]'); if (r) ouvirNoVolume(r.dataset.vol); });
+$('soVols').addEventListener('click', (e) => { const t = e.target.closest('[data-vtocar]'); if (t) ouvirNoVolume(t.dataset.vtocar); });
+$('soBusca').addEventListener('input', mostrarVolumes);
+$('soVolDesfazer').onclick = () => { vols = { ...(volsOrig.volumes || {}) }; lerVolumes(); };
+$('soVolSalvar').onclick = async () => {
+  const d = { ...volsOrig, escalaJogo: volsOrig.escalaJogo ?? escalaJogo, volumes: Object.fromEntries(Object.entries(vols).sort(([a], [b]) => a.localeCompare(b)).map(([n, v]) => [n, +v.toFixed(2)])) };
+  try {
+    $('soVolSalvar').disabled = true; $('soVolEstado').textContent = 'Salvando…';
+    await projeto.fonte.gravar(arqVols, JSON.stringify(d, null, 1) + '\n', 'Editor: volume dos efeitos sonoros');
+    if (!projeto.arquivos.some((a) => a.caminho === arqVols)) projeto.arquivos.push({ caminho: arqVols, tamanho: 0 });
+    volsOrig = d; mostrarVolumes(); toast('Volumes salvos. O jogo usa na próxima montagem.');
+  } catch (e) { toast('Não deu para salvar: ' + e.message); mostrarVolumes(); }
+};
+window.addEventListener('beforeunload', (e) => { if (mudouAlgo()) { e.preventDefault(); e.returnValue = ''; } });
+
 registrar([{ id: 'so.aba', grupo: 'Sons', nome: 'Sons do jogo: ouvir, trocar, gerar efeito', fazer: () => $('abaSons').click() }]);

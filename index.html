@@ -267,6 +267,13 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 .so-item { display: grid; grid-template-columns: auto 1fr; gap: 0 6px; align-items: center; padding: 4px; border-radius: 5px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
 .so-item:hover { background: var(--painel2); }
 .so-item.ativo { border-color: var(--acento); }
+.so-vol-cartao { grid-column: 1 / -1; }
+.so-vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 14px; max-height: 46vh; overflow-y: auto; margin: 6px 0 8px; }
+.so-vol { display: grid; grid-template-columns: auto 92px 1fr 44px; gap: 6px; align-items: center; font-size: 12px; padding: 2px 4px; border-radius: 5px; }
+.so-vol.mudou { background: var(--painel2); }
+.so-vol span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-vol b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.so-vol input[type=range] { width: 100%; min-width: 0; }
 .so-item small { grid-column: 2; color: var(--fraco); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ar-previa { margin: 10px 0; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .ar-previa pre { max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; font: 11px var(--mono); white-space: pre-wrap; width: 100%; }
@@ -679,6 +686,11 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
     <aside class="esq"><div class="grupo"><h3>Sons do jogo</h3><input type="text" id="soBusca" placeholder="Buscar som…"><div class="so-lista" id="soLista"></div><span class="dica">▶ ouve. Clique no nome para escolher.</span></div></aside>
     <div class="dados-centro">
       <div class="cartoes" style="margin:0">
+        <div class="cartao so-vol-cartao"><h2>Volume de cada efeito</h2>
+          <p class="dica" id="soVolInfo">Abra um projeto.</p>
+          <div class="so-vols" id="soVols"></div>
+          <div class="linha"><button class="primario" id="soVolSalvar" disabled>Salvar volumes</button><button id="soVolDesfazer" disabled>Desfazer mudanças</button><span class="dica" id="soVolEstado"></span></div>
+        </div>
         <div class="cartao"><h2>Escolhido</h2><p><code id="soAtual"></code></p>
           <div class="linha"><button id="soOuvir">▶ Ouvir</button><button id="soTrocar" title="Troca pelo arquivo do seu computador">Trocar por arquivo…</button><button id="soBaixar">Baixar</button><input type="file" id="soArquivo" accept="audio/*" hidden></div></div>
         <div class="cartao"><h2>Gerar efeito no ElevenLabs</h2><p>Só efeitos sonoros (cliques, golpes, passos, ambiente). Gasta créditos da sua conta.</p>

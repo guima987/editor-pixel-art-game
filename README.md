@@ -25,7 +25,7 @@ Um editor genérico para jogos em pixel art que roda no navegador (GitHub Pages)
     direto no modo editar, sem precisar jogar até ela; elementos escondidos aparecem pela árvore (botão ◌).
   Tudo vai para um arquivo `interface.json`, que a `ponte.js` aplica no jogo publicado.
 - **Textos**: lê todas as telas do jogo e lista os textos para trocar (vira ajuste da interface).
-- **Sons**: ouvir, trocar e baixar os sons; gerar efeitos novos no ElevenLabs com a chave da sua conta.
+- **Sons**: o **volume de cada efeito** (uma barra por som, ▶ para ouvir, Salvar grava `editor/sons.json` ou o arquivo de `"volumes"` no editor.json); ouvir, trocar e baixar os sons; gerar efeitos novos no ElevenLabs com a chave da sua conta.
 - **Arquivos**: renomear, mover, duplicar e apagar, vendo antes onde cada arquivo é usado.
 - **Dados**: abre os `.json` do jogo (nomes, textos, preços, vida…) como formulário e grava de volta.
 - **Mapas**: mapas de ladrilhos em `mapas/*.json`. Camadas de ladrilhos (no chão ou na frente) e de objetos,
