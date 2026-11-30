@@ -167,12 +167,41 @@ window.addEventListener('beforeunload', (e) => { if (artesNaoSalvas() || interfa
 iniciarPixel();
 iniciarDicas();
 $('abrirAjuda').onclick = () => abrirAjuda(guardar.ler('aba', 'Projeto'));
-if (!guardar.ler('viuAjuda')) { guardar.pôr('viuAjuda', true); setTimeout(() => abrirAjuda('Projeto'), 400); } // primeira vez: o guia abre sozinho
+if (!window.EDITOR_FIXO && !guardar.ler('viuAjuda')) { guardar.pôr('viuAjuda', true); setTimeout(() => abrirAjuda('Projeto'), 400); } // primeira vez: o guia abre sozinho
 document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDefault(); abrirAjuda(guardar.ler('aba', 'Projeto')); } });
 montarRecentes();
 const q = new URLSearchParams(location.search);
 const pedido = q.get('repo');
-if (pedido && /^[\w.-]+\/[\w.-]+$/.test(pedido)) {
+// Cópia do editor feita para um jogo (tools/empacotar.py --jogo): já sabe o repositório; só pede o token uma vez
+// por aparelho. O "link pessoal" (#acesso=…) traz o token de volta se o navegador tiver apagado os dados.
+const FIXO = window.EDITOR_FIXO || null;
+if (FIXO) {
+  const chaveT = `token:${FIXO.dono}/${FIXO.repo}`;
+  document.title = `Editor — ${FIXO.nome || FIXO.repo}`;
+  $('cartaoFixo').hidden = false; $('cartaoGitHub').hidden = true; $('cartaoPasta').hidden = true;
+  $('fixoTitulo').textContent = `Editor do ${FIXO.nome || FIXO.repo}`; $('fixoRepo').textContent = `${FIXO.dono}/${FIXO.repo}`;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('acesso')) { guardar.pôr(chaveT, h.get('acesso')); history.replaceState(null, '', location.pathname + location.search); }
+  $('ghDono').value = FIXO.dono; $('ghRepo').value = FIXO.repo; $('ghRamo').value = FIXO.ramo || ''; $('ghLembrar').checked = true;
+  const entrar = async (t) => {
+    $('ghToken').value = t;
+    const ok = await usarFonte(fonteGitHub({ dono: FIXO.dono, repo: FIXO.repo, ramo: FIXO.ramo || '', token: t }), { tipo: 'github', dono: FIXO.dono, repo: FIXO.repo, ramo: FIXO.ramo || '' });
+    if (ok) { guardar.pôr(chaveT, t); $('fixoPedir').hidden = true; $('fixoAberto').hidden = false; $('fixoTexto').textContent = 'Aberto e pronto para gravar. Da próxima vez o editor abre sozinho neste aparelho.'; }
+    else { guardar.pôr(chaveT, null); $('fixoTexto').textContent = 'O token não abriu o repositório (vencido ou sem permissão). Cole um novo.'; abrirAba('Projeto'); }
+    return ok;
+  };
+  $('fixoEntrar').onclick = async () => { const t = $('fixoToken').value.trim(); if (!t) { $('fixoToken').focus(); return; } if (await entrar(t)) abrirAba('Pixel'); };
+  $('fixoToken').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('fixoEntrar').click(); });
+  $('fixoSair').onclick = () => { guardar.pôr(chaveT, null); $('fixoPedir').hidden = false; $('fixoAberto').hidden = true; $('fixoToken').value = ''; toast('Token esquecido neste aparelho.'); };
+  $('fixoLink').onclick = async () => {
+    const t = guardar.ler(chaveT); if (!t) return;
+    const link = `${location.origin}${location.pathname}#acesso=${encodeURIComponent(t)}`;
+    try { await navigator.clipboard.writeText(link); toast('Link pessoal copiado: guarde nos favoritos (só para você).'); } catch { prompt('Copie o seu link pessoal:', link); }
+  };
+  const t = guardar.ler(chaveT);
+  if (t) { const aba = guardar.ler('aba', 'Pixel'); abrirAba('Projeto'); entrar(t).then((ok) => ok && abrirAba(ABAS[aba] && aba !== 'Projeto' ? aba : 'Pixel')); }
+  else { abrirAba('Projeto'); setTimeout(() => $('fixoToken').focus(), 300); }
+} else if (pedido && /^[\w.-]+\/[\w.-]+$/.test(pedido)) {
   const [dono, repo] = pedido.split('/');
   $('ghDono').value = dono; $('ghRepo').value = repo; $('ghRamo').value = q.get('ramo') || '';
   const t = guardar.ler(`token:${dono}/${repo}`); if (t) { $('ghToken').value = t; $('ghLembrar').checked = true; }

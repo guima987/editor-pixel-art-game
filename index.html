@@ -50,6 +50,7 @@ h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 /* Projeto */
 .vista-projeto { display: block; overflow-y: auto; padding: 16px; }
 .cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; max-width: 1100px; margin: 0 auto; }
+.cartao[hidden] { display: none !important; }
 .cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .cartao h2 { margin: 0; font-size: 15px; }
 .cartao p { margin: 0; color: var(--fraco); }
@@ -358,7 +359,20 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
   <!-- ====================================================== PROJETO -->
   <section class="vista vista-projeto" id="vistaProjeto">
     <div class="cartoes">
-      <div class="cartao">
+      <div class="cartao" id="cartaoFixo" hidden>
+        <h2 id="fixoTitulo">Editor do jogo</h2>
+        <p id="fixoTexto">Este editor já vem preso ao repositório do jogo. Falta só o acesso para gravar, uma vez neste aparelho.</p>
+        <div id="fixoPedir">
+          <div class="campo"><label for="fixoToken">Token</label><input type="password" id="fixoToken" placeholder="github_pat_…" autocomplete="off"></div>
+          <div class="linha"><button class="primario" id="fixoEntrar">Entrar</button></div>
+          <span class="dica">Só na primeira vez em cada aparelho: o token fica guardado neste navegador e o editor abre sozinho daí em diante. Para criar: GitHub → Settings → Developer settings → <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained tokens</a>, só o repositório <b id="fixoRepo"></b>, permissão <b>Contents: Read and write</b>.</span>
+        </div>
+        <div id="fixoAberto" hidden>
+          <div class="linha"><button id="fixoLink" title="Copia um endereço que já leva o acesso: guarde nos favoritos e o editor abre direto, mesmo se o navegador apagar os dados">🔗 Copiar meu link pessoal</button><button id="fixoSair" title="Esquece o token neste aparelho">Sair deste aparelho</button></div>
+          <span class="dica">O <b>link pessoal</b> leva o seu token: guarde só para você (favoritos), não mande para ninguém.</span>
+        </div>
+      </div>
+      <div class="cartao" id="cartaoGitHub">
         <h2>Abrir do GitHub</h2>
         <p>Lê e grava direto no repositório do jogo. Cada vez que você salva vira um commit.</p>
         <div class="campo"><label for="ghDono">Dono</label><input type="text" id="ghDono" placeholder="usuario" autocomplete="off"></div>
@@ -369,7 +383,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
         <div class="linha"><button class="primario" id="ghAbrir">Abrir repositório</button></div>
         <span class="dica">Sem token dá para ver e testar (repositório público). Para gravar, crie um token com permissão <b>Contents: Read and write</b> só para o repositório do jogo (o README explica). O token fica apenas no seu navegador.</span>
       </div>
-      <div class="cartao">
+      <div class="cartao" id="cartaoPasta">
         <h2>Abrir pasta do computador</h2>
         <p>Edita os arquivos de uma pasta direto no disco (Chrome ou Edge no computador).</p>
         <div class="linha"><button class="primario" id="pastaAbrir">Escolher pasta…</button></div>

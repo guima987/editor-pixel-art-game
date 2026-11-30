@@ -203,3 +203,18 @@ Sem dependências e sem etapa de build: são arquivos estáticos.
 
 `python3 tools/empacotar.py` gera `dist/editor.html`, o editor inteiro num arquivo só (abre direto no navegador,
 sem servidor). As perguntas do editor são janelas próprias da página, então funcionam também dentro de iframes.
+
+## Uma cópia do editor para cada jogo
+
+O editor genérico fica na raiz. Cada jogo ganha a sua cópia, já presa ao repositório dele: não pede dono, repositório
+nem ramo, só o token **uma vez por aparelho** (fica guardado no navegador e o editor abre sozinho daí em diante).
+
+- A lista fica em `jogos.json`: `{ "pasta", "nome", "dono", "repo", "ramo" }` por jogo.
+- `python3 tools/empacotar.py` gera o editor genérico (`dist/editor.html`) e uma cópia por jogo em `jogos/<pasta>/index.html`.
+- Endereço: `https://<usuario>.github.io/editor-pixel-art-game/jogos/<pasta>/` (ex.: `jogos/bastiao/`).
+- **Link pessoal** (aba Projeto, depois de entrar): um endereço com `#acesso=<token>` que abre direto mesmo se o navegador
+  apagar os dados. Ele leva o seu token: guarde só para você.
+- O token nunca vai dentro do editor publicado: a página é pública e o repositório do jogo pode ser privado.
+
+Para outro jogo: acrescente uma linha em `jogos.json` e rode o empacotar.
+

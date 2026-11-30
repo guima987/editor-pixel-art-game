@@ -42,3 +42,16 @@ assert 'src/app.js' not in html
 (raiz / 'dist').mkdir(exist_ok=True)
 (raiz / 'dist' / 'editor.html').write_text(html, encoding='utf8')
 print(len(html), 'bytes')
+
+# Uma cópia do editor para cada jogo de jogos.json: já presa ao repositório do jogo (não pede dono nem repositório;
+# o token, só uma vez por aparelho). Fica em jogos/<pasta>/index.html → https://<usuario>.github.io/editor-pixel-art-game/jogos/<pasta>/
+lista = raiz / 'jogos.json'
+if lista.is_file():
+    for jg in json.loads(lista.read_text(encoding='utf8')):
+        fixo = {k: jg[k] for k in ('dono', 'repo', 'ramo', 'nome') if jg.get(k)}
+        copia = html.replace('<script type="module">', '<script>window.EDITOR_FIXO = ' + json.dumps(fixo, ensure_ascii=False) + ';</script>\n<script type="module">', 1)
+        copia = re.sub(r'<title>[^<]*</title>', f"<title>Editor — {jg.get('nome') or jg['repo']}</title>", copia, count=1)
+        destino = raiz / 'jogos' / jg['pasta'] / 'index.html'
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(copia, encoding='utf8')
+        print('cópia do jogo', jg.get('nome') or jg['repo'], '→', destino.relative_to(raiz))
