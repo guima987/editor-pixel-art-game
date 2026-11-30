@@ -268,6 +268,9 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
 .so-item:hover { background: var(--painel2); }
 .so-item.ativo { border-color: var(--acento); }
 .so-vol-cartao { grid-column: 1 / -1; }
+.mo-centro { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.mo-barra { flex-wrap: wrap; }
+#moCv { flex: 1; min-height: 360px; width: 100%; border-radius: 8px; image-rendering: pixelated; touch-action: none; outline: none; cursor: crosshair; }
 .so-vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 14px; max-height: 46vh; overflow-y: auto; margin: 6px 0 8px; }
 .so-vol { display: grid; grid-template-columns: auto 92px 1fr 44px; gap: 6px; align-items: center; font-size: 12px; padding: 2px 4px; border-radius: 5px; }
 .so-vol.mudou { background: var(--painel2); }
@@ -341,6 +344,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
       <button id="abaMapas">Mapas</button>
       <button id="abaTextos">Textos</button>
       <button id="abaSons">Sons</button>
+      <button id="abaMolduras" title="A moldura de seleção de cada peça do jogo">Molduras</button>
       <button id="abaDados">Dados</button>
       <button id="abaArquivos">Arquivos</button>
     </nav>
@@ -706,6 +710,23 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border: 1px solid var(--borda); 
   </section>
 
   <!-- ====================================================== ARQUIVOS -->
+  <section class="vista vista-dados" id="vistaMolduras" hidden>
+    <aside class="esq"><div class="grupo"><h3>Peças do jogo</h3><input type="text" id="moBusca" placeholder="Buscar peça (castelo, casa, tenda…)"><label class="dica"><input type="checkbox" id="moSoAjustadas"> Só as ajustadas</label><div class="so-lista" id="moLista"></div><span class="dica">● moldura ajustada · ○ padrão (tamanho da arte)</span></div></aside>
+    <div class="dados-centro mo-centro">
+      <div class="linha mo-barra">
+        <button id="moAjustar" title="Cola a moldura no contorno dos pixels da arte, sem a margem transparente">Ajustar ao desenho</button>
+        <button id="moPadrao" title="Tira o ajuste desta peça: volta ao tamanho da arte">Voltar ao padrão</button>
+        <label class="dica">Zoom <input type="range" id="moZoom" min="1" max="16" value="6"></label>
+        <span style="flex:1"></span>
+        <span class="dica" id="moEstado"></span>
+        <button id="moDesfazerTudo" disabled>Desfazer mudanças</button>
+        <button class="primario" id="moSalvar" disabled>Salvar molduras</button>
+      </div>
+      <canvas id="moCv" tabindex="0" aria-label="Peça com a moldura de seleção"></canvas>
+      <span class="dica" id="moInfo"></span>
+      <span class="dica">Arraste os quadradinhos rosa para mudar as bordas e o meio da caixa para movê-la. Setas: move 1 px (Shift+setas: muda o tamanho). Roda: zoom. O ponto amarelo é o pé da peça; os cantinhos brancos são os que o jogador vê.</span>
+    </div>
+  </section>
   <section class="vista vista-dados" id="vistaArquivos" hidden>
     <aside class="esq"><div class="grupo">
       <div class="abas-artes" role="tablist" aria-label="O que mostrar"><button id="arModoRecentes" class="ativo" title="As últimas gravações no projeto, da mais nova para a mais velha, com dia e hora. Clique num arquivo para ver o que mudou.">🕘 Últimos salvos</button><button id="arModoTodos" title="Todos os arquivos do projeto, para renomear, mover, duplicar ou apagar">Todos os arquivos</button></div>

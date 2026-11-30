@@ -11,6 +11,7 @@ import { iniciarDicas } from './dicas.js';
 import { abrirAjuda } from './ajuda.js';
 import { lerNovos } from './usarNoJogo.js';
 import './sons.js';
+import './molduras.js';
 import { registrar, abrirPaleta, abrirAtalhos } from './comandos.js';
 
 const guardar = {
@@ -19,7 +20,7 @@ const guardar = {
 };
 
 // --- abas
-const ABAS = { Projeto: 'vistaProjeto', Pixel: 'vistaPixel', Interface: 'vistaInterface', Mapas: 'vistaMapas', Textos: 'vistaTextos', Sons: 'vistaSons', Dados: 'vistaDados', Arquivos: 'vistaArquivos' };
+const ABAS = { Projeto: 'vistaProjeto', Pixel: 'vistaPixel', Interface: 'vistaInterface', Mapas: 'vistaMapas', Textos: 'vistaTextos', Sons: 'vistaSons', Molduras: 'vistaMolduras', Dados: 'vistaDados', Arquivos: 'vistaArquivos' };
 function abrirAba(nome) {
   for (const [n, v] of Object.entries(ABAS)) { $('aba' + n).classList.toggle('ativo', n === nome); $(v).hidden = n !== nome; }
   if (nome === 'Interface') requestAnimationFrame(mostrarInterface);
@@ -30,9 +31,9 @@ function abrirAba(nome) {
 for (const n of Object.keys(ABAS)) $('aba' + n).onclick = () => abrirAba(n);
 $('abrirPaleta').onclick = () => abrirPaleta();
 $('abrirAtalhos').onclick = () => abrirAtalhos();
-const NOMES_ABAS = { Projeto: 'Projeto', Pixel: 'Pixel art', Interface: 'Interface', Mapas: 'Mapas', Textos: 'Textos', Sons: 'Sons', Dados: 'Dados', Arquivos: 'Arquivos' };
+const NOMES_ABAS = { Projeto: 'Projeto', Pixel: 'Pixel art', Interface: 'Interface', Mapas: 'Mapas', Textos: 'Textos', Sons: 'Sons', Molduras: 'Molduras', Dados: 'Dados', Arquivos: 'Arquivos' };
 registrar(Object.entries(NOMES_ABAS).map(([n, nome], i) => ({ id: 'aba.' + n, grupo: 'Abas', nome: `Ir para ${nome}`, tecla: `Alt+${i + 1}`, fazer: () => abrirAba(n) })));
-window.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); abrirAba(Object.keys(NOMES_ABAS)[+e.key - 1]); } });
+window.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); abrirAba(Object.keys(NOMES_ABAS)[+e.key - 1]); } });
 
 // --- projeto
 let projeto = null;
