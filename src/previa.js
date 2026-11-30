@@ -239,6 +239,27 @@ requestAnimationFrame(quadro);
 // A folha tem 4 × 4 peças (largura/4 × altura/4). Cada ladrilho do canteiro olha os vizinhos (C=1 D=2 B=4 E=8) e
 // usa a peça daquela combinação; a peça fica com o pé (as últimas `largura/4` linhas) no ladrilho e sobe por cima
 // do ladrilho de trás. Com a folha aberta no editor, cada pixel pintado aparece na hora.
+// Duas formas de folha:
+//  · modelo padrão (7 ladrilhos de 16 px de largura = 112 px): um DESENHO de exemplo — na coluna 0 um trecho em pé
+//    de 5 e uma sozinha; nas colunas 2–6 uma fileira deitada de 5 e um quadrado 5 × 5 com cruz. Cada peça é a coluna
+//    de 16 × H que termina no pé do ladrilho do exemplo com aqueles vizinhos (H = 16 × (folga + 1)).
+//  · grade antiga 4 × 4 (uma peça por célula).
+export function posModeloMuro(h) {
+  const r = 2 * h + 1;
+  return { 4: [0, h], 5: [0, h + 1], 1: [0, h + 4], 0: [0, 2 * h + 5], 2: [2, h], 10: [3, h], 8: [6, h],
+    6: [2, r], 14: [4, r], 12: [6, r], 7: [2, r + 2], 15: [4, r + 2], 13: [6, r + 2], 3: [2, r + 4], 11: [4, r + 4], 9: [6, r + 4] };
+}
+export function encaixeDe(im) {
+  if (!im) return null;
+  const lin = im.height / 16;
+  if (im.width === 112 && Number.isInteger(lin) && lin >= 8 && !((lin - 6) % 2)) {
+    const h = (lin - 6) / 2, H = 16 * (h + 1), P = posModeloMuro(h);
+    return { modelo: true, T: 16, H, pe: 16, rect: (m) => [P[m][0] * 16, (P[m][1] + 1) * 16 - H, 16, H], cel: (m) => P[m] };
+  }
+  if (im.width % 4 || im.height % 4) return null;
+  const cw = im.width / 4, ch = im.height / 4;
+  return { modelo: false, T: cw, H: ch, pe: cw, cw, ch, rect: (m) => [POS_ENCAIXE[m][0] * cw, POS_ENCAIXE[m][1] * ch, cw, ch], cel: (m) => POS_ENCAIXE[m] };
+}
 export const POS_ENCAIXE = { 0: [0, 3], 1: [0, 2], 2: [1, 0], 4: [0, 0], 8: [3, 0], 5: [0, 1], 10: [2, 0], 6: [1, 1], 12: [3, 1], 3: [1, 3], 9: [3, 3], 14: [2, 1], 7: [1, 2], 13: [3, 2], 11: [2, 3], 15: [2, 2] };
 export const nomeEncaixe = (m) => (['C', 'D', 'B', 'E'].filter((k, i) => m & (1 << i)).join('+') || 'sozinha');
 const mcv = $('pvMuroCv'), mg = mcv.getContext('2d');
@@ -270,8 +291,14 @@ function exemploMuro(qual) {
   muro.grade.fill(0);
   const pinta = (x, y) => { if (x >= 0 && y >= 0 && x < ML && y < MA) muro.grade[y * ML + x] = 1; };
   if (qual === 'todas') {
-    pinta(2, 2); for (let y = 5; y <= 8; y++) pinta(2, y); for (let x = 5; x <= 9; x++) pinta(x, 2);
-    for (let y = 5; y <= 11; y++) for (let x = 6; x <= 12; x++) if (y === 5 || y === 8 || y === 11 || x === 6 || x === 9 || x === 12) pinta(x, y);
+    // o desenho do modelo padrão: trecho em pé de 5, sozinha, fileira de 5 e quadrado 5 × 5 com cruz
+    const ox = 2, oy = 1;
+    for (let y = 1; y <= 5; y++) pinta(ox, oy + y);
+    pinta(ox, oy + 7);
+    for (let x = 2; x <= 6; x++) pinta(ox + x, oy + 1);
+    for (let y = 3; y <= 7; y++) for (let x = 2; x <= 6; x++) if (y === 3 || y === 5 || y === 7 || x === 2 || x === 4 || x === 6) pinta(ox + x, oy + y);
+    // e uma fileira com muralha subindo das pontas
+    for (let x = 12; x <= 16; x++) pinta(x, 5); pinta(16, 4); pinta(12, 3); pinta(12, 4);
   } else if (qual === 'patio') {
     for (let x = 3; x <= 22; x++) { pinta(x, 3); pinta(x, 13); }
     for (let y = 3; y <= 13; y++) { pinta(3, y); pinta(22, y); pinta(13, y); }
@@ -286,11 +313,11 @@ $('pvMuroLimpar').onclick = () => exemploMuro('nada');
 export function guiaEncaixe(d) {
   if (el.hidden || modo !== 'muro' || !$('pvMuroGuia').checked || !d) return null;
   const f = folhaMuro(); if (f !== d.cv) return null;
-  if (d.w % 4 || d.h % 4) return null;
-  const cw = d.w / 4, ch = d.h / 4;
+  const e = encaixeDe(d.cv); if (!e) return null;
   let destaque = null;
-  if (muro.sob >= 0 && muro.grade[muro.sob]) destaque = POS_ENCAIXE[mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML))];
-  return { cw, ch, pe: cw, destaque };
+  if (muro.sob >= 0 && muro.grade[muro.sob]) destaque = e.rect(mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML)));
+  // modelo: grade de ladrilhos de 16, sem linha de pé (o pé é o próprio ladrilho); antiga: células cw × ch
+  return e.modelo ? { cw: 16, ch: 16, pe: 16, destaque } : { cw: e.cw, ch: e.ch, pe: e.pe, destaque };
 }
 function quadroMuro() {
   const r = mcv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -299,7 +326,7 @@ function quadroMuro() {
   const { x, y, z } = muro.cam, im = folhaMuro();
   mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#0e0f13'; mg.fillRect(0, 0, mcv.width, mcv.height);
   mg.setTransform(z * dpr, 0, 0, z * dpr, -x * z * dpr, -y * z * dpr); mg.imageSmoothingEnabled = false;
-  const cw = im && !(im.width % 4) ? im.width / 4 : 16, ch = im && !(im.height % 4) ? im.height / 4 : 16, T = cw;
+  const e = encaixeDe(im), T = e ? e.T : 16;
   mg.fillStyle = cena.fundo.cor || '#4f8a3b'; mg.fillRect(0, 0, ML * T, MA * T);
   mg.strokeStyle = 'rgba(0,0,0,0.15)'; mg.lineWidth = 1 / z; mg.beginPath();
   for (let i = 0; i <= ML; i++) { mg.moveTo(i * T, 0); mg.lineTo(i * T, MA * T); } for (let j = 0; j <= MA; j++) { mg.moveTo(0, j * T); mg.lineTo(ML * T, j * T); }
@@ -307,8 +334,8 @@ function quadroMuro() {
   // De trás para a frente: o muro de baixo passa por cima do de trás.
   for (let j = 0; j < MA; j++) for (let i = 0; i < ML; i++) {
     if (!muro.grade[j * ML + i]) continue;
-    const [cx, cy] = POS_ENCAIXE[mascaraMuro(i, j)];
-    if (im) mg.drawImage(im, cx * cw, cy * ch, cw, ch, i * T, j * T + T - ch, cw, ch);
+    const [sx, sy, cw, ch] = e ? e.rect(mascaraMuro(i, j)) : [0, 0, T, T];
+    if (e) mg.drawImage(im, sx, sy, cw, ch, i * T, j * T + T - ch, cw, ch);
     if (j * ML + i === muro.sob) { mg.strokeStyle = '#ff2bd6'; mg.lineWidth = 1 / z; mg.strokeRect(i * T, j * T + T - ch, cw, ch); }
   }
   if ($('pvMuroPe').checked) { mg.fillStyle = 'rgba(80, 220, 130, 0.35)'; for (let k = 0; k < ML * MA; k++) if (muro.grade[k]) mg.fillRect((k % ML) * T, Math.floor(k / ML) * T, T, T); }
@@ -322,13 +349,13 @@ function quadroMuro() {
   const a = fonteDocs.ativo();
   let info = `${Math.round(z * 100)}%`;
   if (!im) info += ' · abra a folha da muralha (ou escolha uma acima)';
-  else if (im.width % 4 || im.height % 4) info += ` · a folha precisa dividir em 4 × 4 (esta tem ${im.width} × ${im.height})`;
-  else info += ` · peças de ${cw} × ${ch}${a && !muro.folha ? ` · ${a.nome}` : ''}`;
-  if (muro.sob >= 0 && muro.grade[muro.sob]) { const m = mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML)), [cx, cy] = POS_ENCAIXE[m]; info += ` · peça ${nomeEncaixe(m)} (coluna ${cx + 1}, linha ${cy + 1})`; }
+  else if (!e) info += ` · a folha precisa ser o modelo (112 px de largura) ou dividir em 4 × 4 (esta tem ${im.width} × ${im.height})`;
+  else info += ` · ${e.modelo ? 'modelo desenhado' : 'grade 4 × 4'}, muro de ${e.T} × ${e.H}${a && !muro.folha ? ` · ${a.nome}` : ''}`;
+  if (e && muro.sob >= 0 && muro.grade[muro.sob]) { const m = mascaraMuro(muro.sob % ML, Math.floor(muro.sob / ML)), [cx, cy] = e.cel(m); info += ` · peça ${nomeEncaixe(m)} (${e.modelo ? 'ladrilho' : 'coluna'} ${cx + 1}, linha ${cy + 1})`; }
   $('pvInfo').textContent = info;
 }
 const celulaMuro = (e) => {
-  const r = mcv.getBoundingClientRect(), im = folhaMuro(), T = im && !(im.width % 4) ? im.width / 4 : 16;
+  const r = mcv.getBoundingClientRect(), enc = encaixeDe(folhaMuro()), T = enc ? enc.T : 16;
   const wx = muro.cam.x + (e.clientX - r.left) / muro.cam.z, wy = muro.cam.y + (e.clientY - r.top) / muro.cam.z, i = Math.floor(wx / T), j = Math.floor(wy / T);
   return i >= 0 && j >= 0 && i < ML && j < MA ? j * ML + i : -1;
 };

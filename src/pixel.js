@@ -410,7 +410,7 @@ function quadroPixel() {
     for (let x = 0; x <= d.w; x += G) { g.moveTo(x, 0); g.lineTo(x, d.h); } for (let y = 0; y <= d.h; y += G) { g.moveTo(0, y); g.lineTo(d.w, y); }
     g.stroke();
   }
-  // Teste de muralha aberto: contorno das 16 peças, a linha do pé (verde) e a peça que o canteiro está usando.
+  // Teste de muralha aberto: a grade (ladrilhos do modelo ou as 16 células), a linha do pé (verde) e a peça que o canteiro está usando.
   const ge = guiaEncaixe(d);
   if (ge) {
     g.lineWidth = p1 * 1.5; g.strokeStyle = 'rgba(255, 43, 214, 0.8)'; g.beginPath();
@@ -419,7 +419,7 @@ function quadroPixel() {
     g.strokeStyle = 'rgba(80, 220, 130, 0.9)'; g.setLineDash([2 * p1, 2 * p1]); g.beginPath();
     for (let y = ge.ch - ge.pe; y < d.h; y += ge.ch) if (y > 0 && ge.pe < ge.ch) { g.moveTo(0, y); g.lineTo(d.w, y); }
     g.stroke(); g.setLineDash([]);
-    if (ge.destaque) { g.strokeStyle = '#ffe38a'; g.lineWidth = p1 * 3; g.strokeRect(ge.destaque[0] * ge.cw, ge.destaque[1] * ge.ch, ge.cw, ge.ch); }
+    if (ge.destaque) { const [dx, dy, dw, dh] = ge.destaque; g.strokeStyle = '#ffe38a'; g.lineWidth = p1 * 3; g.strokeRect(dx, dy, dw, dh); }
   }
   // Seleção (formigas)
   if (d.sel) {
